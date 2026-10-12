@@ -1,0 +1,8 @@
+{
+  "name": "QuiltFlow AI",
+  "description": "Generate print-ready seamless fabric collections from mood boards or swatches using the highest quality Gemini 3 Pro image model. Create hero florals, coordinates, and blenders with a cohesive palette.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
