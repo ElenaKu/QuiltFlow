@@ -1,6 +1,6 @@
 # QuiltFlow: jelly roll quilt previews
 
-Upload a photo of the fabrics in a jelly roll. The site finds each fabric, draws nine quilts made from them and suggests which one looks best. Click a fabric to leave it out.
+Upload a photo of the fabrics in a jelly roll. The site finds each fabric, draws 21 quilts made from them and suggests which one looks best. Click a fabric to leave it out.
 
 Site: https://elenaku.github.io/QuiltFlow/ (updates after every push to `main`)
 

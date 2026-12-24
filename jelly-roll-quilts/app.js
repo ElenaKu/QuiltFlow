@@ -69,9 +69,13 @@ function recolor() {
   gallery(); show();
 }
 
+const FILTERS = [['All', () => true], ['Easy to sew', d => /easy/i.test(d.level)], ['Jelly roll only', d => !d.bg], ['With background', d => d.bg]];
+let filter = 0;
 function gallery() {
-  $('grid').replaceChildren(...ranks.map((r, i) => {
-    const d = DESIGNS.find(x => x.id === r.id), b = document.createElement('button'); b.dataset.id = r.id;
+  const list = ranks.map((r, i) => ({ r, i, d: DESIGNS.find(x => x.id === r.id) })).filter(({ d }) => FILTERS[filter][1](d));
+  $('filters').replaceChildren(...FILTERS.map(([n, f], k) => { const b = document.createElement('button'); b.textContent = `${n} (${DESIGNS.filter(f).length})`; b.setAttribute('aria-pressed', k === filter); b.onclick = () => { filter = k; gallery(); show(); $('filters').children[k].focus(); }; return b; }));
+  $('grid').replaceChildren(...list.map(({ r, i, d }) => {
+    const b = document.createElement('button'); b.dataset.id = r.id;
     b.innerHTML = `<span class="pic"><canvas></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Also good.' : 'Best choice.'}</i> ` : ''}${r.why}</small>`;
     const q = build(r.id, F, st.seed, bg()), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
     drawQuilt(c, q, F, bg(), w, st.scale, dpr()); c.style.width = w + 'px';
@@ -85,9 +89,9 @@ function show() {
   const box = document.querySelector('.wall').clientWidth, w = Math.min(box, 820 * q.W / q.H);
   drawQuilt($('big'), q, F, bg(), w, st.scale, dpr()); $('big').style.width = w + 'px';
   $('big').setAttribute('aria-label', `${d.name} quilt made from your fabrics`);
-  $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of 9`;
+  $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of ${DESIGNS.length}`;
   $('name').textContent = d.name; $('why').textContent = ranks[i].why; $('note').textContent = d.note;
-  $('facts').innerHTML = [['Finished size', `${Math.round(q.W)} × ${Math.round(q.H)} in (${cm(q.W)} × ${cm(q.H)} cm)`], ['Difficulty', d.level], ['Strips', lacking() ? `${ROLL - lacking()} from the roll + ${lacking()} extra` : '40, one roll'], ['Background fabric', d.bg ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('facts').innerHTML = [['Finished size', `${Math.round(q.W)} × ${Math.round(q.H)} in (${cm(q.W)} × ${cm(q.H)} cm)`], ['Difficulty', d.level], ['Strips', lacking() ? `One roll + ${lacking()} extra` : 'One jelly roll'], ['Background fabric', d.bg ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('bgbox').hidden = !d.bg; $('back').disabled = !st.seeds.length;
   $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
   document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));

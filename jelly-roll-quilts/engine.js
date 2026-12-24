@@ -223,7 +223,148 @@ const DESIGNS = [
       jobs.sort((a, b) => b.w - a.w).forEach(j => { const u = seen[j.i] ||= []; j.q.f = take(j.w + .5, u); u.push(j.q.f); P.push(j.q); });
       return { W: 62, H: 74, P, bgArea: 30 * (100 - 58) + 62 * 74 - 3000 };
     } },
+  { id: 'friend', name: 'Friendship Stars', level: 'Medium', bg: true, note: 'Small stars with a spin, three from every strip.',
+    make(S, F, r, bg) {
+      const s = spread(shuffle(contrasty(S, F, bg, 36).flatMap(f => [f, f, f]), r)), P = [];
+      s.forEach((f, i) => {
+        const X = 2 + (i % 9) * 6, Y = 2 + (i / 9 | 0) * 6;
+        for (const [x, y] of [[0, 0], [4, 0], [0, 4], [4, 4], [2, 0], [4, 2], [2, 4], [0, 2]]) P.push(R(X + x, Y + y, 2, 2, -1));
+        P.push(R(X + 2, Y + 2, 2, 2, f), tri(X + 2, Y, 'bl', f), tri(X + 4, Y + 2, 'tl', f), tri(X + 2, Y + 4, 'tr', f), tri(X, Y + 2, 'br', f));
+      });
+      return { W: 58, H: 76, P: [...frame(58, 76), ...P] };
+    } },
+  { id: 'chain', name: 'Double Irish Chain', level: 'Easy', bg: true, note: 'Chains of squares cross a plain background. Finishes at twin bed size.',
+    make(S, F, r, bg) {
+      const sq = shuffle(contrasty(S, F, bg, 36).flatMap(f => Array(16).fill(f)), r), P = [];
+      let n = 0;
+      for (let b = 0; b < 63; b++) {
+        const bx = b % 7, by = b / 7 | 0, X = bx * 10, Y = by * 10, odd = (bx + by) % 2;
+        if (odd) {
+          P.push(R(X + 2, Y, 6, 2, -1), R(X + 2, Y + 8, 6, 2, -1), R(X, Y + 2, 10, 6, -1));
+          for (const [x, y] of [[0, 0], [8, 0], [0, 8], [8, 8]]) P.push(R(X + x, Y + y, 2, 2, sq[n++]));
+        } else for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) P.push(R(X + x * 2, Y + y * 2, 2, 2, (x + y) % 2 ? -1 : sq[n++]));
+      }
+      return { W: 70, H: 90, P };
+    } },
+  { id: 'court', name: 'Courthouse Steps', level: 'Medium', note: 'Light steps left and right, dark steps above and below.',
+    make(S, F, r) {
+      const s = byL(S, F), dark = cutter(s.slice(0, 24), r), light = cutter(s.slice(24), r), P = [], jobs = [], seen = {};
+      for (let b = 0; b < 24; b++) {
+        const add = (x, y, w, h, get) => { const q = R(b % 4 * 10 + x, (b / 4 | 0) * 10 + y, w, h, 0); P.push(q); jobs.push({ q, get, b }); };
+        add(4, 4, 2, 2, dark); add(2, 4, 2, 2, light); add(6, 4, 2, 2, light); add(2, 2, 6, 2, dark); add(2, 6, 6, 2, dark);
+        add(0, 2, 2, 6, light); add(8, 2, 2, 6, light); add(0, 0, 10, 2, dark); add(0, 8, 10, 2, dark);
+      }
+      jobs.sort((a, b) => Math.max(b.q.w, b.q.h) - Math.max(a.q.w, a.q.h)).forEach(j => { const u = seen[j.b] ||= []; j.q.f = j.get(Math.max(j.q.w, j.q.h) + .5, u); u.push(j.q.f); });
+      return { W: 40, H: 60, P };
+    } },
+  { id: 'weave', name: 'Basket Weave', level: 'Easy', note: 'Light blocks lie across, dark blocks stand up, like a woven basket.',
+    make(S, F, r) {
+      const s = byL(S, F), sets = a => { a = shuffle(a, r); return shuffle(Array.from({ length: 36 }, (_, i) => a.slice(i % 6 * 3, i % 6 * 3 + 3)), r); };
+      const dark = sets(s.slice(0, 18)), light = sets(s.slice(-18)), P = [];
+      for (let b = 0; b < 72; b++) {
+        const x = b % 8, y = b / 8 | 0, up = (x + y) % 2, set = (up ? dark : light).pop();
+        set.forEach((f, i) => P.push(up ? R(x * 6 + i * 2, y * 6, 2, 6, f) : R(x * 6, y * 6 + i * 2, 6, 2, f)));
+      }
+      return { W: 48, H: 54, P };
+    } },
+  { id: 'pin', name: 'Pinwheels', level: 'Medium', bg: true, note: 'Four half-square triangles make each little pinwheel.',
+    make(S, F, r, bg) {
+      const s = spread(shuffle(contrasty(S, F, bg, 36).flatMap(f => [f, f, f, f]).slice(0, 130), r)), P = [];
+      s.forEach((f, i) => {
+        const X = 2 + i % 10 * 5, Y = 2 + (i / 10 | 0) * 5;
+        for (const [x, y] of [[0, 0], [2, 0], [0, 2], [2, 2]]) P.push(R(X + x, Y + y, 2, 2, -1));
+        const right = i % 10 < 9;
+        if (right) P.push(R(X + 4, Y, 1, 4, -1));
+        if (i < 120) P.push(R(X, Y + 4, right ? 5 : 4, 1, -1));
+        P.push(tri(X, Y, 'bl', f), tri(X + 2, Y, 'tl', f), tri(X + 2, Y + 2, 'tr', f), tri(X, Y + 2, 'br', f));
+      });
+      return { W: 53, H: 68, P: [...frame(53, 68), ...P] };
+    } },
+  { id: 'geese', name: 'Flying Geese', level: 'Medium', bg: true, note: 'Eight columns of geese, all flying up.',
+    make(S, F, r, bg) {
+      const s = spread(shuffle(contrasty(S, F, bg, 32).flatMap(f => Array(9).fill(f)), r)), P = [];
+      s.forEach((f, i) => {
+        const X = 2 + i % 8 * 6, Y = 2 + (i / 8 | 0) * 2;
+        P.push(R(X, Y, 2, 2, -1), R(X + 2, Y, 2, 2, -1), { ...R(X, Y, 4, 2, f), p: [[X, Y + 2], [X + 2, Y], [X + 4, Y + 2]] });
+      });
+      for (let i = 0; i < 9; i++) P.push(R(i * 6, 2, 2, 72, -1));
+      P.push(R(0, 0, 50, 2, -1), R(0, 74, 50, 2, -1));
+      return { W: 50, H: 76, P };
+    } },
+  { id: 'hearts', name: 'Strip Hearts', level: 'Medium', bg: true, note: 'Each heart is built from rows of different fabrics.',
+    make(S, F, r, bg) {
+      const take = cutter(contrasty(S, F, bg, 36), r), P = [{ ...R(0, 0, 52, 72, -1), plain: true }], jobs = [], seen = {};
+      for (let i = 0; i < 35; i++) {
+        const X = 2 + i % 5 * 10, Y = 2 + (i / 5 | 0) * 10, add = (x, y, w, pts, row) => jobs.push({ i, w, row, q: { ...R(X + x, Y + y, w, 2, 0), p: pts.map(([a, b]) => [X + a, Y + b]) } });
+        add(0, 0, 4, [[0, 1], [1, 0], [3, 0], [4, 1], [4, 2], [0, 2]], 0); add(4, 0, 4, [[4, 1], [5, 0], [7, 0], [8, 1], [8, 2], [4, 2]], 1);
+        add(0, 2, 8, [[0, 2], [8, 2], [8, 4], [0, 4]], 2); add(0, 4, 8, [[0, 4], [8, 4], [6, 6], [2, 6]], 3); add(2, 6, 4, [[2, 6], [6, 6], [4, 8]], 4);
+      }
+      jobs.sort((a, b) => b.w - a.w).forEach(j => { const u = seen[j.i] ||= []; j.q.f = take(j.w + .5, u); u.push(j.q.f); P.push(j.q); });
+      return { W: 52, H: 72, P, bgArea: 52 * 72 - 35 * 46 };
+    } },
+  { id: 'waves', name: 'Bargello Waves', level: 'Hard', note: 'Two color-sorted strip sets are cut into rows and shifted to make waves.',
+    make(S, F, r) {
+      const o = colorOrder(S, F), sets = [0, 1].map(k => o.filter((_, i) => i % 2 === k)), P = [], turn = r() * 20 | 0;
+      for (let y = 0; y < 32; y++) { const d = Math.round(4 * Math.sin(y / 32 * 4 * Math.PI)) + turn; for (let x = 0; x < 20; x++) P.push(R(x * 2, y * 2, 2, 2, sets[y % 2][(x + d + 40) % 20])); }
+      return { W: 40, H: 64, P };
+    } },
+  { id: 'check', name: 'Checkerboard', level: 'Easy', note: 'Light and dark squares take turns. Simple and scrappy.',
+    make(S, F, r) {
+      const s = byL(S, F), sq = a => shuffle(a.flatMap(f => Array(16).fill(f)), r), d = sq(s.slice(0, 20)), l = sq(s.slice(20)), P = [];
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 20; x++) P.push(R(x * 2, y * 2, 2, 2, ((x + y) % 2 ? d : l).pop()));
+      return { W: 40, H: 64, P };
+    } },
+  { id: 'bricks', name: 'Brick Wall', level: 'Very easy', note: 'Short strips laid like bricks, every other row shifted by half.',
+    make(S, F, r) {
+      const s = shuffle(S, r), full = spread(shuffle(s.slice(0, 36).flatMap(f => [f, f, f, f]), r)), half = shuffle(s.slice(36).flatMap(f => Array(9).fill(f)), r), P = [];
+      for (let y = 0; y < 32; y++) {
+        const odd = y % 2;
+        if (odd) P.push(R(0, y * 2, 4, 2, half.pop()), R(36, y * 2, 4, 2, half.pop()));
+        for (let x = 0; x < 5 - odd; x++) P.push(R(x * 8 + odd * 4, y * 2, 8, 2, full.pop()));
+      }
+      return { W: 40, H: 64, P };
+    } },
+  { id: 'spools', name: 'Thread Spools', level: 'Medium', bg: true, note: 'Dark fabrics make the spools, all the others are the thread.',
+    make(S, F, r, bg) {
+      const s = contrasty(S, F, bg, 38), d = byL(s, F).slice(0, 18), rest = [...s]; d.forEach(f => rest.splice(rest.indexOf(f), 1));
+      const ends = shuffle(d.flatMap(f => [f, f]), r), thread = shuffle(rest.flatMap(f => [f, f]), r), P = sash(5, 7, 8);
+      for (let i = 0; i < 35; i++) {
+        const X = 2 + i % 5 * 10, Y = 2 + (i / 5 | 0) * 10, e = ends[i], t = thread[i];
+        for (const y of [0, 6]) for (const x of [0, 6]) P.push(R(X + x, Y + y, 2, 2, -1));
+        P.push(R(X, Y + 2, 2, 4, -1), R(X + 6, Y + 2, 2, 4, -1), R(X + 2, Y + 2, 4, 2, t), R(X + 2, Y + 4, 4, 2, t));
+        P.push({ ...R(X, Y, 8, 2, e), p: [[X, Y], [X + 8, Y], [X + 6, Y + 2], [X + 2, Y + 2]] }, { ...R(X, Y + 6, 8, 2, e), p: [[X + 2, Y + 6], [X + 6, Y + 6], [X + 8, Y + 8], [X, Y + 8]] });
+      }
+      return { W: 52, H: 72, P };
+    } },
+  { id: 'spiral', name: 'Giant Log Cabin', level: 'Easy', note: 'One big block. Strips are joined in color order and wrap around the center.',
+    make(S, F) {
+      const o = colorOrder(S, F), P = [], N = 54; let i = 0, left = WOF, x = 26, y = 26, w = 2, h = 2;
+      const log = (X, Y, len, v, back) => {       // one side: takes ribbon from the current strip, then the next one
+        let at = 0; left -= .5;
+        while (at < len - .01) {
+          if (left < 1) { i++; left = WOF - .5; }
+          const n = Math.min(left, len - at), a = back ? len - at - n : at; left -= n;
+          P.push(v ? R(X, Y + a, 2, n, o[i], true) : R(X + a, Y, n, 2, o[i], false)); at += n;
+        }
+      };
+      log(x, y, 2, false);
+      while (w < N) { log(x, y - 2, w, false); y -= 2; h += 2; log(x + w, y, h, true); w += 2; log(x, y + h, w, false, true); h += 2; log(x - 2, y, h, true, true); x -= 2; w += 2; }
+      return { W: N, H: N, P };
+    } },
 ];
+
+// Half-square triangle in a 2" square; the corner name says where the right angle is
+function tri(x, y, c, f) {
+  const a = [x, y], b = [x + 2, y], d = [x, y + 2], e = [x + 2, y + 2];
+  return { ...R(x, y, 2, 2, f), p: { tl: [a, b, d], tr: [b, e, a], bl: [d, a, e], br: [e, b, d] }[c] };
+}
+const frame = (W, H) => [R(0, 0, W, 2, -1), R(0, H - 2, W, 2, -1), R(0, 2, 2, H - 4, -1), R(W - 2, 2, 2, H - 4, -1)];
+function sash(cols, rows, b) {   // 2" background strips around blocks of size b
+  const P = [], s = b + 2, W = cols * s + 2;
+  for (let y = 0; y <= rows; y++) P.push(R(0, y * s, W, 2, -1));
+  for (let y = 0; y < rows; y++) for (let x = 0; x <= cols; x++) P.push(R(x * s, 2 + y * s, 2, b, -1));
+  return P;
+}
 
 function spread(a) {   // keep equal fabrics apart
   a = [...a];
@@ -265,6 +406,7 @@ function rate(F, bgHex) {
   const lights = L.filter(v => v > 78).length, darks = L.filter(v => v < 62).length, sep = separation(F, bgHex);
   const con = clamp(split / 32), val = clamp(sd / 17), pop = clamp(sep / 34), many = clamp(hues / 5);
   const lost = contrasty(S, F, hexLab(bgHex), 40).filter(f => dE(F[f], hexLab(bgHex)) < 14).length;
+  const reds = S.filter(f => F[f].C >= 22 && (F[f].hue < 45 || F[f].hue > 335)).length / S.length;
   const T = `${lights} light and ${darks} dark strips`;
   const popYes = 'The strips stand out from this background.', popNo = `${lost} of 40 strips almost blend into the background. Try another one.`;
   const popTxt = lost > 4 ? popNo : popYes, bigTxt = big > .3 ? 'Many prints are large, and the small pieces here cut them up.' : 'Most prints are small, so they still read well in small pieces.';
@@ -278,6 +420,18 @@ function rate(F, bgHex) {
     ombre: [.3 + .25 * val + .32 * many - .1 * big, hues > 3 ? 'There are enough colors for a long, smooth blend.' : 'There are few color groups, so the blend will look stepped.'],
     plus: [.5 + .16 * many + .12 * val - .18 * big, bigTxt],
     trees: [.34 + .42 * pop - .06 * big + (hues && color.some(f => F[f].hue > 100 && F[f].hue < 170) ? .06 : 0), `${popTxt} ${color.some(f => F[f].hue > 100 && F[f].hue < 170) ? 'The green fabrics suit the theme.' : 'There are no green fabrics, so the trees will look more abstract.'}`],
+    friend: [.3 + .46 * pop - .1 * big, `${popTxt} ${bigTxt}`],
+    chain: [.3 + .42 * pop - .08 * big, `${popTxt} The chains stay clean and easy to follow.`],
+    court: [.28 + .6 * con, con > .75 ? `With ${T}, the steps show clearly.` : `With ${T}, the contrast is low and the steps will look soft.`],
+    weave: [.32 + .46 * con, con > .75 ? 'Light and dark sets differ enough for the weave to show.' : 'Light and dark sets are close, so the weave will look subtle.'],
+    pin: [.3 + .44 * pop - .16 * big, `${popTxt} ${bigTxt}`],
+    geese: [.32 + .44 * pop - .06 * big + .03 * many, `${popTxt} The rows of geese show off many fabrics side by side.`],
+    hearts: [.32 + .4 * pop + (reds > .12 ? .08 : 0), `${popTxt} ${reds > .12 ? 'The reds and pinks suit the hearts.' : 'There is little red or pink here, so the hearts will look playful.'}`],
+    waves: [.28 + .2 * val + .34 * many - .1 * big, hues > 3 ? 'The colors are varied enough for the waves to show.' : 'There are few color groups, so the waves will look muted.'],
+    check: [.32 + .44 * con - .1 * big, con > .75 ? 'Light and dark halves of the roll differ well, so the board is crisp.' : 'Light and dark halves are close, so the board will look blurred.'],
+    bricks: [.46 + .1 * many + .16 * big, big > .3 ? 'The longer pieces keep large prints visible.' : 'It works with any mix of fabrics and is quick to sew.'],
+    spools: [.3 + .28 * pop + .18 * con, `${popTxt} ${darks > 9 ? 'There are enough dark strips for the spools.' : 'There are few dark strips, so some spools will look light.'}`],
+    spiral: [.34 + .18 * val + .28 * many, hues > 3 ? 'The colors flow outward in wide bands.' : 'With few color groups, the bands will be broad and calm.'],
   };
   return DESIGNS.map(d => ({ id: d.id, score: res[d.id][0], why: res[d.id][1] })).sort((a, b) => b.score - a.score);
 }

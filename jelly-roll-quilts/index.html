@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>QuiltFlow</title>
-<meta name="claude:search" content="Jelly roll quilt visualizer. Upload a photo of fabric swatches, and the page finds each fabric and previews nine quilts made from them, with advice on which looks best, finished size and yardage. Click a fabric to leave it out. A deep teal stage with one large quilt above a gallery of options.">
-<meta name="description" content="Upload a photo of your jelly roll fabrics and preview nine quilts made from them.">
+<meta name="claude:search" content="Jelly roll quilt visualizer. Upload a photo of fabric swatches, and the page finds each fabric and previews 21 quilts made from them, with advice on which looks best, finished size and yardage. Click a fabric to leave it out. A deep teal stage with one large quilt above a gallery of options.">
+<meta name="description" content="Upload a photo of your jelly roll fabrics and preview 21 quilts made from them.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@600&display=swap">
 <style>
@@ -35,6 +35,7 @@ button:disabled{opacity:.45;cursor:default}
 .dots input{width:44px;height:44px;border-radius:22px;border:1px solid #ffffff88;background:none;padding:6px}
 input[type=range]{width:min(100%,320px);height:44px;accent-color:var(--hot)}
 section{padding-block:44px}section .lead{color:var(--mut);margin:10px 0 24px;max-width:64ch}
+#filters{margin-bottom:24px}#filters [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 24px}
 #grid button{display:grid;grid-template-rows:auto auto 1fr;gap:10px;padding:0;border:0;border-radius:6px;text-align:start;justify-content:stretch;align-items:start;font-weight:400}
 #grid .pic{display:grid;place-items:center;height:290px;background:var(--soft);border-radius:6px;padding:16px}
@@ -69,7 +70,7 @@ body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
     </div>
   </div>
 </div></div>
-<section id="variants"><div class="in"><h2>Nine quilts from this roll</h2><p class="lead">The best matches for these fabrics come first. The order is based on lightness, color and print size. It is advice, not a rule.</p><div id="grid"></div></div></section>
+<section id="variants"><div class="in"><h2>21 quilts from this roll</h2><p class="lead">The best matches for these fabrics come first. The order is based on lightness, color and print size. It is advice, not a rule.</p><div class="row" id="filters"></div><div id="grid"></div></div></section>
 <section class="edit" id="fabrics"><div class="in"><h2>Fabrics in the photo</h2><p class="lead">These frames show what was recognized as fabric. If a frame holds something else, such as a caption, click it to delete it. If a fabric was missed, add a frame yourself.</p>
   <div class="cut"><canvas id="photo" role="img" aria-label="Photo with frames around the fabrics found"></canvas>
   <div><h3 id="count" style="margin-bottom:16px"></h3>
