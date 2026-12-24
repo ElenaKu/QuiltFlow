@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>QuiltFlow</title>
+<meta name="claude:search" content="Примерка квилтов из Jelly Roll. Загружаешь фото с миниатюрами тканей, страница находит образцы и показывает девять квилтов из них с советом, размером и расходом. Лишние ткани можно убрать нажатием. Тёмно-бирюзовая сцена с большим квилтом и галерея вариантов. Quilt preview, jelly roll quilt visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c2024);--ink:light-dark(#10292d,#e9f2f1);--mut:light-dark(#4d6366,#a5bbbc);--line:light-dark(#cfdadb,#2b474c);--stage:#12363b;--hot:#ff6b57;--soft:light-dark(#e9f1f1,#15333a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Unbounded,"Golos Text",sans-serif;font-weight:600;line-height:1.12;margin:0;text-wrap:balance}
+h1{font-size:20px}h2{font-size:clamp(25px,3.4vw,36px)}h3{font-size:16px;line-height:1.25}p{margin:0}
+.in{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+button,.btn,select{font:500 16px/1.2 "Golos Text",system-ui,sans-serif;min-height:44px;padding:10px 16px;border-radius:22px;border:1px solid currentColor;background:none;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.btn.hot{background:var(--hot);border-color:var(--hot);color:#2a0803;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible,.btn:focus-within{outline:3px solid var(--hot);outline-offset:2px}
+.btn.hot:focus-within{outline-color:currentColor}
+.sr{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
+.stage{background:var(--stage);color:#f2f7f6;padding-block:14px 40px;overflow:clip}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:22px}
+.top p{flex:1 1 220px;color:#c4d6d6}.top a{color:#fff}
+.show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+.wall{display:grid;place-items:center}
+#big{display:block;max-width:100%;box-shadow:0 2px 3px #0007,0 18px 40px #0008;border-radius:2px}
+.tag{display:inline-block;background:var(--hot);color:#2a0803;font-weight:600;font-size:14px;padding:4px 12px;border-radius:14px;margin-bottom:12px}
+.info p{margin-top:12px;max-width:56ch}.info .en{color:#a9c3c4;margin-top:4px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:20px 0;padding-block:16px;border-block:1px solid #ffffff33}
+.facts dt{color:#a9c3c4;font-size:14px}.facts dd{margin:0;font-weight:600;font-size:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.lab{display:block;font-weight:500;margin:16px 0 8px}
+.dots button{width:44px;padding:0;border:2px solid #ffffff55;border-radius:50%}.dots button[aria-pressed=true]{border-color:var(--hot);box-shadow:0 0 0 3px var(--hot)}
+.dots input{width:44px;height:44px;border-radius:22px;border:1px solid #ffffff88;background:none;padding:6px}
+input[type=range]{width:min(100%,320px);height:44px;accent-color:var(--hot)}
+section{padding-block:44px}section .lead{color:var(--mut);margin:10px 0 24px;max-width:64ch}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 24px}
+#grid button{display:grid;grid-template-rows:auto auto 1fr;gap:10px;padding:0;border:0;border-radius:6px;text-align:start;justify-content:stretch;align-items:start;font-weight:400}
+#grid .pic{display:grid;place-items:center;height:290px;background:var(--soft);border-radius:6px;padding:16px}
+#grid [aria-pressed=true] .pic{box-shadow:inset 0 0 0 4px var(--hot)}
+#grid canvas{max-width:100%;box-shadow:0 5px 14px #0005}
+#grid small{font-size:15px;line-height:1.45;color:var(--mut)}#grid i{font-style:normal;color:var(--ink);font-weight:600}
+.edit{background:var(--soft)}
+.cut{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+#photo{display:block;width:100%;border-radius:6px;background:#fff}#photo.add{touch-action:none;cursor:crosshair}
+#sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;margin:12px 0}#sw button{position:relative;padding:0;border:0;border-radius:4px;overflow:hidden;aspect-ratio:1;min-height:44px}#sw canvas{width:100%;height:100%;object-fit:cover;display:block}
+#sw [aria-pressed=false] canvas{opacity:.22}#sw [aria-pressed=false]{box-shadow:inset 0 0 0 2px #ffffff66}#sw [aria-pressed=false]::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 1.5px),var(--hot) calc(50% - 1.5px) calc(50% + 1.5px),transparent calc(50% + 1.5px))}
+.pal{margin-top:22px;padding-top:16px;border-top:1px solid #ffffff33}.pal .row{justify-content:space-between}
+.num{width:70px;min-height:44px;font:500 16px "Golos Text",sans-serif;border:1px solid var(--mut);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
+.fine{font-size:14px;color:var(--mut);margin-top:16px;max-width:64ch}
+body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
+@media(max-width:640px){.show,.cut{grid-template-columns:minmax(0,1fr)}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}#grid .pic{height:210px;padding:10px}#grid h3{font-size:14px;overflow-wrap:anywhere}#grid small{font-size:14px}}
+</style></head><body>
+<div class="stage"><div class="in">
+  <header class="top"><h1>QuiltFlow</h1><p id="status" role="status">Готовлю квилты…</p>
+    <label class="btn hot">Загрузить фото тканей<input class="sr" id="file" type="file" accept="image/*"></label></header>
+  <div class="show">
+    <div class="wall"><canvas id="big" role="img"></canvas></div>
+    <div class="info">
+      <span class="tag" id="tag"></span><h2 id="name"></h2><p class="en" id="en"></p><p id="why"></p><p id="note"></p>
+      <dl class="facts" id="facts"></dl>
+      <div class="row"><button id="mix">Перемешать</button><button id="back">Вернуть</button><button id="save" hidden>Скачать картинку</button></div>
+      <p id="msg" role="status"></p>
+      <div class="pal"><div class="row"><h3 id="used"></h3><button id="all">Вернуть все ткани</button></div>
+        <p>Нажмите на ткань, чтобы убрать её из квилтов. Ещё одно нажатие вернёт её.</p><div id="sw"></div><p id="lack" role="status"></p></div>
+      <div id="bgbox"><span class="lab">Фон между деталями</span><div class="row dots" id="bgs"></div></div>
+      <label class="lab" for="scale">Крупность рисунка ткани</label><input type="range" id="scale" min="2.5" max="10" step=".5" value="5">
+    </div>
+  </div>
+</div></div>
+<section id="variants"><div class="in"><h2>Девять квилтов из этого рулона</h2><p class="lead">Сначала те, что подходят этим тканям лучше. Порядок считается по светлоте, цвету и крупности рисунка. Это совет, а не правило.</p><div id="grid"></div></div></section>
+<section class="edit" id="fabrics"><div class="in"><h2>Ткани на фото</h2><p class="lead">Здесь видно, что сайт принял за ткани. Если в рамку попало лишнее, например подпись, нажмите на неё, и она удалится. Если ткань не нашлась, добавьте рамку сами.</p>
+  <div class="cut"><canvas id="photo" role="img" aria-label="Фото с рамками найденных тканей"></canvas>
+  <div><h3 id="count" style="margin-bottom:16px"></h3>
+    <div class="row"><button id="add" aria-pressed="false">Добавить рамку</button><button id="undo">Отменить</button><button id="find">Найти заново</button><button id="clear">Удалить все рамки</button></div>
+    <div id="addbox" hidden><p class="lead" style="margin-bottom:12px">Проведите по фото от угла до угла. Можно обвести сразу много тканей и поделить рамку на ряды и колонки.</p>
+      <div class="row"><label>Рядов <input class="num" id="rows" type="number" min="1" max="12" value="1"></label><label>Колонок <input class="num" id="cols" type="number" min="1" max="12" value="1"></label></div></div>
+    <p class="fine">Расчёт на 40 полос 2½ × 42 дюйма. Если тканей меньше 40, часть полос повторяется, если больше, лишние не используются. Размеры даны без каймы, с запасом на швы ¼ дюйма. Масштаб рисунка примерный: по миниатюре настоящий размер не узнать.</p>
+  </div></div></div></section>
+<script src="sample.js"></script><script src="engine.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,0 +1,311 @@
+// Поиск тканей на фото, выкладка квилтов и оценка. Без DOM, кроме canvas для плиток ткани.
+const WOF = 42;            // рабочая длина полосы, дюймы
+const ROLL = 40;           // полос в рулоне
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] || 0; };
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function shuffle(a, r) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function lab(r, g, b) {
+  const f = v => { v /= 255; return v > .04045 ? ((v + .055) / 1.055) ** 2.4 : v / 12.92; };
+  const R = f(r), G = f(g), B = f(b), h = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const x = h((.4124 * R + .3576 * G + .1805 * B) / .95047), y = h(.2126 * R + .7152 * G + .0722 * B), z = h((.0193 * R + .1192 * G + .9505 * B) / 1.08883);
+  return { L: 116 * y - 16, a: 500 * (x - y), b: 200 * (y - z) };
+}
+const dE = (p, q) => Math.hypot(p.L - q.L, p.a - q.a, p.b - q.b);
+const hexLab = h => lab(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+
+// ---------- поиск образцов: белые промежутки по строкам, затем по столбцам ----------
+function findSwatches(img) {
+  const { width: W, height: H, data: d } = img;
+  // Цвет промежутков: самое светлое на фото (бумага не всегда чисто белая)
+  const top = [0, 1, 2].map(j => { const v = []; for (let i = j; i < d.length; i += 4 * 97) v.push(d[i]); v.sort((p, q) => p - q); return v[v.length * .985 | 0]; });
+  const dark = (x, y) => { const i = (y * W + x) * 4; return Math.max(0, top[0] - d[i]) + Math.max(0, top[1] - d[i + 1]) + Math.max(0, top[2] - d[i + 2]); };
+  // Полосы между промежутками. Слишком широкий «промежуток» — это светлая ткань, а не зазор.
+  const cutAt = (level, tol) => {
+    const n = level.length, runs = [];
+    for (let i = 0; i < n; i++) { const g = level[i] < tol, l = runs.at(-1); if (l && l.g === g) l.b = i + 1; else runs.push({ g, a: i, b: i + 1 }); }
+    const cells = runs.filter(r => !r.g && r.b - r.a > n * .012);
+    const m = median(cells.map(r => r.b - r.a));
+    runs.forEach(r => { if (r.g && m && r.b - r.a > m * .6 && r.a > 0 && r.b < n) cells.push(r); });
+    return cells.sort((p, q) => p.a - q.a);
+  };
+  // Порог подбираем: лучший даёт больше всего клеток одинакового размера
+  const cut = (n, m, get) => {
+    const level = Array.from({ length: n }, (_, i) => { const v = new Uint16Array(m); for (let j = 0; j < m; j++) v[j] = get(i, j); v.sort(); return v[m * .93 | 0]; });
+    let best = [], top = -1e9;
+    for (const tol of [16, 24, 32, 42, 54, 66]) {
+      const c = cutAt(level, tol), md = median(c.map(r => r.b - r.a)), same = c.filter(r => Math.abs(r.b - r.a - md) < md * .2).length, s = same * 2 - c.length;
+      if (s > top) { top = s; best = c; }
+    }
+    return best;
+  };
+  const rows = cut(H, W, (y, x) => dark(x, y));
+  let cells = [];
+  rows.forEach((r, ri) => {
+    const h = r.b - r.a;
+    const cols = cut(W, h, (x, y) => dark(x, r.a + y));
+    const m = median(cols.map(c => c.b - c.a));
+    // обломки одной ткани склеиваем обратно
+    for (let i = 0; i < cols.length - 1; i++)
+      if (Math.min(cols[i].b - cols[i].a, cols[i + 1].b - cols[i + 1].a) < m * .6 && cols[i + 1].b - cols[i].a < m * 1.15) { cols[i] = { a: cols[i].a, b: cols[i + 1].b }; cols.splice(i + 1, 1); i--; }
+    cols.forEach(c => cells.push({ x: c.a, y: r.a, w: c.b - c.a, h, ri, only: cols.length === 1 }));
+  });
+  const mh = median(cells.map(c => c.h)), mw = median(cells.map(c => c.w));
+  cells = cells.filter(c => c.h > mh * .45 && c.w > mw * .45 && c.w > 12 && c.h > 12 && !(c.only && cells.length > 4 && c.w > W * .7));
+  return cells.map(c => {
+    const edge = (c.x < 4 || c.x + c.w > W - 4) && (c.y < 4 || c.y + c.h > H - 4);
+    const k = edge ? .13 : .03;   // у крайних образцов часто скруглён угол
+    return { x: (c.x + c.w * k) / W, y: (c.y + c.h * k) / H, w: c.w * (1 - 2 * k) / W, h: c.h * (1 - 2 * k) / H };
+  });
+}
+
+function splitFrame(f, rows, cols) {
+  const out = [], w = f.w / cols, h = f.h / rows, k = rows * cols > 1 ? .05 : 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out.push({ x: f.x + (c + k) * w, y: f.y + (r + k) * h, w: w * (1 - 2 * k), h: h * (1 - 2 * k) });
+  return out;
+}
+
+// ---------- ткань: зеркальная плитка и её цвет ----------
+function makeFabrics(photo, frames) {
+  return frames.map(f => {
+    const sx = f.x * photo.width, sy = f.y * photo.height, w = Math.max(4, Math.round(f.w * photo.width)), h = Math.max(4, Math.round(f.h * photo.height));
+    const t = document.createElement('canvas'); t.width = 2 * w; t.height = 2 * h;
+    const c = t.getContext('2d', { willReadFrequently: true });
+    [[1, 1, 0, 0], [-1, 1, 2 * w, 0], [1, -1, 0, 2 * h], [-1, -1, 2 * w, 2 * h]].forEach(m => { c.setTransform(m[0], 0, 0, m[1], m[2], m[3]); c.drawImage(photo, sx, sy, w, h, 0, 0, w, h); });
+    const d = c.getImageData(0, 0, w, h).data, N = 6, g = Array.from({ length: N * N }, () => [0, 0, 0, 0]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, k = g[(y * N / h | 0) * N + (x * N / w | 0)]; k[0] += d[i]; k[1] += d[i + 1]; k[2] += d[i + 2]; k[3]++; }
+    const rgb = [0, 1, 2].map(j => g.reduce((s, k) => s + k[j], 0) / (w * h));
+    const L = g.filter(k => k[3]).map(k => lab(k[0] / k[3], k[1] / k[3], k[2] / k[3]).L), ml = mean(L);
+    const o = lab(...rgb);
+    return { tile: t, w, h, rgb, ...o, C: Math.hypot(o.a, o.b), hue: (Math.atan2(o.b, o.a) * 180 / Math.PI + 360) % 360, big: Math.sqrt(mean(L.map(v => (v - ml) ** 2))) };
+  });
+}
+
+// ---------- раскрой: каждая деталь берётся из полосы, где она ещё помещается ----------
+function cutter(strips, r) {
+  const left = strips.map(f => ({ f, len: WOF }));
+  const take = (len, avoid = []) => {
+    const ok = left.filter(s => s.len >= len), good = ok.filter(s => !avoid.includes(s.f));
+    const list = good.length ? good : ok;
+    if (!list.length) return strips[r() * strips.length | 0];
+    const top = Math.max(...list.map(s => s.len)), near = list.filter(s => s.len >= top - 12);
+    const s = near[r() * near.length | 0]; s.len -= len; return s.f;
+  };
+  return take;
+}
+
+// Деталь: x,y,w,h в дюймах готового квилта; f — номер ткани или -1 (фон); v — полоса идёт вертикально; p — точки многоугольника
+const R = (x, y, w, h, f, v = h > w) => ({ x, y, w, h, f, v });
+const byL = (S, F) => [...S].sort((a, b) => F[a].L - F[b].L);
+function tiers(S, F, k, r) {     // k групп от тёмных к светлым
+  const s = byL(S, F), n = s.length / k; return Array.from({ length: k }, (_, i) => shuffle(s.slice(i * n, (i + 1) * n), r));
+}
+const contrasty = (S, F, bg, n) => [...S].sort((a, b) => dE(F[b], bg) - dE(F[a], bg)).slice(0, n);
+
+const DESIGNS = [
+  { id: 'log', name: 'Бревенчатая изба', en: 'Log Cabin', level: 'Средне', note: 'Светлая и тёмная половины блока складываются в большие ромбы.',
+    make(S, F, r) {
+      const s = byL(S, F), c = [...S].sort((a, b) => F[b].C - F[a].C).slice(0, 2), rest = [...s];
+      c.forEach(f => rest.splice(rest.indexOf(f), 1));
+      const light = cutter(rest.slice(-16), r), dark = cutter(rest.slice(0, 22), r), P = [], jobs = [];
+      for (let by = 0; by < 6; by++) for (let bx = 0; bx < 4; bx++) {
+        // светлая сторона вокруг центра: сверху-слева; через один блок отражаем
+        const fx = bx % 2, fy = by % 2;
+        const add = (x, y, w, h, kind) => { const q = R(bx * 10 + (fx ? 10 - x - w : x), by * 10 + (fy ? 10 - y - h : y), w, h, 0); P.push(q); jobs.push({ q, kind, b: by * 4 + bx }); };
+        add(4, 4, 2, 2, 'c');
+        add(4, 2, 2, 2, 'l'); add(2, 2, 2, 4, 'l'); add(2, 6, 4, 2, 'd'); add(6, 2, 2, 6, 'd');
+        add(2, 0, 6, 2, 'l'); add(0, 0, 2, 8, 'l'); add(0, 8, 8, 2, 'd'); add(8, 0, 2, 10, 'd');
+      }
+      const seen = {};
+      jobs.sort((a, b) => Math.max(b.q.w, b.q.h) - Math.max(a.q.w, a.q.h)).forEach(j => {
+        const u = seen[j.b] ||= []; j.q.f = j.kind === 'c' ? c[j.b % 2] : (j.kind === 'l' ? light : dark)(Math.max(j.q.w, j.q.h) + .5, u); u.push(j.q.f);
+      });
+      return { W: 40, H: 60, P };
+    } },
+  { id: 'coins', name: 'Монетки', en: 'Stacked Coins', level: 'Легко', bg: true, note: 'Стопки коротких полос, между ними спокойный фон. Рисунок ткани хорошо виден.',
+    make(S, F, r) {
+      const P = [], coins = Array.from({ length: 5 }, () => []);
+      shuffle(S, r).forEach((f, i) => { for (let k = 0; k < 4; k++) coins[(i + k) % 5].push(f); });
+      coins.forEach((c, i) => spread(shuffle(c, r)).forEach((f, j) => P.push(R(3 + i * 11, 3 + j * 2, 8, 2, f))));
+      for (let i = 0; i < 6; i++) P.push(R(i * 11, 0, 3, 70, -1));
+      for (let i = 0; i < 5; i++) P.push(R(3 + i * 11, 0, 8, 3, -1), R(3 + i * 11, 67, 8, 3, -1));
+      return { W: 58, H: 70, P };
+    } },
+  { id: 'stars', name: 'Звёзды', en: 'Sawtooth Stars', level: 'Сложно', bg: true, note: 'По одной полосе на звезду, сердцевина из другой ткани.',
+    make(S, F, r, bg) {
+      const s = shuffle(contrasty(S, F, bg, 35), r), P = [];
+      for (let i = 0; i < 35; i++) {
+        const X = 2 + (i % 5) * 10, Y = 2 + (i / 5 | 0) * 10, f = s[i], c = s[(i + 17) % 35];
+        for (const [x, y] of [[0, 0], [6, 0], [0, 6], [6, 6]]) P.push(R(X + x, Y + y, 2, 2, -1));
+        for (const [x, y] of [[2, 2], [4, 2], [2, 4], [4, 4]]) P.push(R(X + x, Y + y, 2, 2, c));
+        const goose = (x, y, w, h, t1, t2) => { P.push(R(X + x, Y + y, w, h, -1)); [t1, t2].forEach(p => P.push({ ...R(X + Math.min(...p.map(q => q[0])), Y + Math.min(...p.map(q => q[1])), 2, 2, f), p: p.map(q => [X + q[0], Y + q[1]]) })); };
+        goose(2, 0, 4, 2, [[2, 0], [2, 2], [4, 2]], [[6, 0], [6, 2], [4, 2]]);
+        goose(2, 6, 4, 2, [[2, 8], [2, 6], [4, 6]], [[6, 8], [6, 6], [4, 6]]);
+        goose(0, 2, 2, 4, [[0, 2], [2, 2], [2, 4]], [[0, 6], [2, 6], [2, 4]]);
+        goose(6, 2, 2, 4, [[8, 2], [6, 2], [6, 4]], [[8, 6], [6, 6], [6, 4]]);
+      }
+      for (let y = 0; y < 8; y++) P.push(R(0, y * 10, 52, 2, -1));
+      for (let y = 0; y < 7; y++) for (let x = 0; x < 6; x++) P.push(R(x * 10, 2 + y * 10, 2, 8, -1));
+      return { W: 52, H: 72, P };
+    } },
+  { id: 'trip', name: 'Вокруг света', en: 'Scrappy Trip Around the World', level: 'Средне', note: 'Квадратики идут по диагонали от тёмного к светлому и образуют ромбы.',
+    make(S, F, r) {
+      const T = tiers(shuffle(S, r).slice(0, 36), F, 6, r), P = [], order = shuffle([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5], r);
+      for (let b = 0; b < 12; b++) {
+        const bx = b % 3, by = b / 3 | 0, k = order[b];
+        for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
+          const u = bx % 2 ? 5 - x : x, v = by % 2 ? 5 - y : y;
+          P.push(R((bx * 6 + x) * 2, (by * 6 + y) * 2, 2, 2, T[(u + v + 1) % 6][k]));
+        }
+      }
+      return { W: 36, H: 48, P };
+    } },
+  { id: 'rail', name: 'Изгородь', en: 'Rail Fence', level: 'Легко', note: 'Блоки из четырёх полос поворачиваются через один и дают зигзаг.',
+    make(S, F, r) {
+      const T = tiers(S, F, 4, r), P = [], sets = shuffle(Array.from({ length: 40 }, (_, i) => i % 10), r);
+      sets.forEach((k, b) => {
+        const X = (b % 5) * 8, Y = (b / 5 | 0) * 8, turn = (b % 5 + (b / 5 | 0)) % 2;
+        for (let i = 0; i < 4; i++) P.push(turn ? R(X + i * 2, Y, 2, 8, T[i][k]) : R(X, Y + i * 2, 8, 2, T[i][k]));
+      });
+      return { W: 40, H: 64, P };
+    } },
+  { id: 'race', name: 'Скоростной квилт', en: 'Jelly Roll Race', level: 'Очень легко', note: 'Полосы сшиваются в одну ленту, лента складывается пополам пять раз.',
+    make(S, F, r) {
+      let x = -18, rows = [[]];                        // первые 18" отрезают, чтобы стыки не совпали
+      spread(shuffle(S, r)).forEach(f => { rows[0].push({ a: Math.max(0, x), b: x + WOF, f }); x += WOF; });
+      let L = x;
+      for (let k = 0; k < 5; k++) {
+        const h = L / 2, a = rows.map(q => q.filter(s => s.a < h).map(s => ({ ...s, b: Math.min(s.b, h) })));
+        const b = rows.map(q => q.filter(s => s.b > h).map(s => ({ f: s.f, a: L - s.b, b: L - Math.max(s.a, h) })));
+        rows = [...a, ...b.reverse()]; L = h;
+      }
+      return { W: L, H: 64, P: rows.flatMap((q, y) => q.map(s => R(s.a, y * 2, s.b - s.a, 2, s.f, false))) };
+    } },
+  { id: 'ombre', name: 'Переход цвета', en: 'Ombre Squares', level: 'Средне', note: 'Все 640 квадратиков разложены по цвету, от угла к углу.',
+    make(S, F, r) {
+      const q = colorOrder(S, F).flatMap(f => Array(16).fill(f)), cells = [];
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 20; x++) cells.push({ x, y, k: x * 1.15 + y + r() * 3.2 });
+      cells.sort((a, b) => a.k - b.k);
+      return { W: 40, H: 64, P: cells.map((c, i) => R(c.x * 2, c.y * 2, 2, 2, q[i])) };
+    } },
+  { id: 'plus', name: 'Плюсы', en: 'Plus Quilt', level: 'Средне', note: 'Крестики входят друг в друга без фона, весь квилт из рулона.',
+    make(S, F, r) {
+      const take = cutter(S, r), P = [], at = {}, W = 20, H = 26;
+      const clip = (x, y, w, h, f) => { const a = Math.max(0, x), b = Math.max(0, y), c = Math.min(W, x + w), d = Math.min(H, y + h); if (c > a && d > b) P.push(R(a * 2, b * 2, (c - a) * 2, (d - b) * 2, f, false)); };
+      for (let y = -1; y <= H; y++) for (let x = -1; x <= W; x++) if (((x + 2 * y) % 5 + 5) % 5 === 0) {
+        const inside = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => x + a >= 0 && x + a < W && y + b >= 0 && y + b < H).length;
+        if (!inside) continue;
+        const f = at[x + ',' + y] = take(inside === 5 ? 11.5 : inside * 2.5, [[-2, 1], [-1, -2], [1, 2], [2, -1], [-1, 3], [1, -3]].map(([a, b]) => at[(x + a) + ',' + (y + b)]));
+        clip(x - 1, y, 3, 1, f); clip(x, y - 1, 1, 1, f); clip(x, y + 1, 1, 1, f);
+      }
+      return { W: 40, H: 52, P };
+    } },
+  { id: 'trees', name: 'Ёлочки', en: 'Strip Trees', level: 'Средне', bg: true, note: 'Каждая ёлка собрана из четырёх ярусов разных тканей.',
+    make(S, F, r, bg) {
+      const s = contrasty(S, F, bg, 36), trunk = byL(s, F).slice(0, 2), rest = [...s]; trunk.forEach(f => rest.splice(rest.indexOf(f), 1));
+      const take = cutter(rest, r), P = [R(0, 0, 62, 74, -1)], jobs = [];
+      P[0].plain = true;
+      for (let i = 0; i < 30; i++) {
+        const X = 2 + (i % 5) * 12, Y = 2 + (i / 5 | 0) * 12;
+        [4, 6, 8, 10].forEach((w, t) => {
+          const x = X + 5 - w / 2, y = Y + t * 2, q = { ...R(x, y, w, 2, 0), p: w === 4 ? [[x, y + 2], [x + 2, y], [x + 4, y + 2]] : [[x, y + 2], [x + 2, y], [x + w - 2, y], [x + w, y + 2]] };
+          jobs.push({ q, w, i });
+        });
+        P.push(R(X + 4, Y + 8, 2, 2, trunk[i % 2], true));
+      }
+      const seen = {};
+      jobs.sort((a, b) => b.w - a.w).forEach(j => { const u = seen[j.i] ||= []; j.q.f = take(j.w + .5, u); u.push(j.q.f); P.push(j.q); });
+      return { W: 62, H: 74, P, bgArea: 30 * (100 - 58) + 62 * 74 - 3000 };
+    } },
+];
+
+function spread(a) {   // одинаковые ткани не стоят рядом
+  a = [...a];
+  for (let i = 1; i < a.length; i++) if (a[i] === a[i - 1]) for (let j = 0; j < a.length; j++) if (a[j] !== a[i] && a[j - 1] !== a[i] && a[j + 1] !== a[i] && a[i + 1] !== a[j]) { [a[i], a[j]] = [a[j], a[i]]; break; }
+  return a;
+}
+function colorOrder(S, F) {   // нейтральные от светлых к тёмным, затем цвета по кругу с самого широкого разрыва
+  const n = S.filter(f => F[f].C < 22).sort((a, b) => F[b].L - F[a].L), c = S.filter(f => F[f].C >= 22);
+  const h = [...new Set(c.map(f => F[f].hue))].sort((a, b) => a - b);
+  let start = 0, gap = -1;
+  h.forEach((v, i) => { const g = (v - h[(i - 1 + h.length) % h.length] + 360) % 360 || 360; if (g > gap) { gap = g; start = v; } });
+  const key = f => (F[f].hue - start + 360) % 360;
+  c.sort((a, b) => key(b) - key(a) || F[b].L - F[a].L);
+  return [...n, ...c];
+}
+
+const BACKS = [['Кремовый', '#f6efe0'], ['Белый', '#ffffff'], ['Серый', '#a9a7a3'], ['Графит', '#33363b'], ['Тёмно-синий', '#1f2c4d'], ['Тёмно-зелёный', '#1d4034']];
+const stripsOf = F => Array.from({ length: ROLL }, (_, i) => i % F.length);
+function separation(F, hex) {  // насколько отделяется от фона десятая часть самых похожих на него полос
+  const b = hexLab(hex), d = contrasty(stripsOf(F), F, b, 36).map(f => dE(F[f], b)); return d[32];
+}
+const bestBack = F => BACKS.map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 : 0)]).sort((a, b) => b[1] - a[1])[0][0];
+
+function build(id, F, seed, bgHex) {
+  const D = DESIGNS.find(d => d.id === id), q = D.make(stripsOf(F), F, rng(seed * 7919 + DESIGNS.indexOf(D)), hexLab(bgHex)), r = rng(seed + 5);
+  q.P.forEach(p => { p.u = r(); p.t = r(); });
+  if (D.bg) {
+    const area = q.bgArea || q.P.filter(p => p.f < 0).reduce((s, p) => s + (p.w + .5) * (p.h + .5), 0);
+    q.back = Math.ceil(area * (q.bgArea ? 1.35 : 1.1) / 42 / 36 * 4) / 4 * .9144;   // метры ткани шириной 42"
+  }
+  return q;
+}
+
+// ---------- что смотрится лучше ----------
+function rate(F, bgHex) {
+  const S = stripsOf(F), L = S.map(f => F[f].L), mL = mean(L), sd = Math.sqrt(mean(L.map(v => (v - mL) ** 2)));
+  const s = byL(S, F), split = mean(s.slice(-16).map(f => F[f].L)) - mean(s.slice(0, 22).map(f => F[f].L));
+  const color = S.filter(f => F[f].C >= 22), hues = new Set(color.map(f => F[f].hue / 30 | 0)).size, big = S.filter(f => F[f].big > 5.5).length / S.length;
+  const lights = L.filter(v => v > 78).length, darks = L.filter(v => v < 62).length, sep = separation(F, bgHex);
+  const con = clamp(split / 32), val = clamp(sd / 17), pop = clamp(sep / 34), many = clamp(hues / 5);
+  const lost = contrasty(S, F, hexLab(bgHex), 40).filter(f => dE(F[f], hexLab(bgHex)) < 14).length;
+  const T = `${lights} светлых и ${darks} тёмных полос`;
+  const popYes = 'Все полосы отделяются от выбранного фона.', popNo = `${lost} из 40 полос почти сливаются с фоном. Попробуйте другой фон.`;
+  const popTxt = lost > 4 ? popNo : popYes, bigTxt = big > .3 ? 'Много крупных рисунков, а здесь детали мелкие и рисунок режется.' : 'Рисунки в основном мелкие и не теряются в маленьких деталях.';
+  const res = {
+    log: [.3 + .62 * con, con > .75 ? `В рулоне ${T}, поэтому ромбы читаются чётко.` : `В рулоне ${T}, разница по тону мала, и ромбы будут мягкими.`],
+    coins: [.38 + .3 * pop + .2 * big + .08 * many, `${popTxt} ${big > .3 ? 'Крупные рисунки видны целиком.' : 'Подходит, если хочется простора.'}`],
+    stars: [.3 + .5 * pop - .15 * big + .08 * con, `${popTxt} ${bigTxt}`],
+    trip: [.32 + .45 * val + .08 * many - .1 * big, val > .7 ? 'Тона хватает на шесть ступеней от тёмного к светлому.' : 'Тона близкие, диагонали получатся нежными.'],
+    rail: [.36 + .42 * val, val > .7 ? 'Между светлыми и тёмными полосами хороший контраст, зигзаг заметен.' : 'Контраст между полосами мал, зигзаг едва заметен.'],
+    race: [.5 + .15 * many + .12 * (1 - val) - .1 * val, val > .8 ? 'Полосы идут случайно, и при таком контрасте квилт выйдет пёстрым.' : 'Ткани близки по тону, и случайный порядок полос смотрится ровно.'],
+    ombre: [.3 + .25 * val + .32 * many - .1 * big, hues > 3 ? 'Цветов достаточно для длинного плавного перехода.' : 'Цветовых групп мало, переход будет ступенями.'],
+    plus: [.5 + .16 * many + .12 * val - .18 * big, bigTxt],
+    trees: [.34 + .42 * pop - .06 * big + (hues && color.some(f => F[f].hue > 100 && F[f].hue < 170) ? .06 : 0), `${popTxt} ${color.some(f => F[f].hue > 100 && F[f].hue < 170) ? 'Зелёные ткани поддерживают тему.' : 'Зелёных тканей в рулоне нет, ёлки получатся условными.'}`],
+  };
+  return DESIGNS.map(d => ({ id: d.id, score: res[d.id][0], why: res[d.id][1] })).sort((a, b) => b.score - a.score);
+}
+
+// ---------- рисование ----------
+function drawQuilt(cv, q, F, bgHex, cssW, scaleIn, dpr) {
+  const e = .5, k = cssW * dpr / (q.W + 2 * e);
+  cv.width = Math.round((q.W + 2 * e) * k); cv.height = Math.round((q.H + 2 * e) * k);
+  const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high';
+  const used = new Set(q.P.map(p => p.f)), bindF = F.map((f, i) => i).filter(i => used.has(i)).sort((a, b) => (F[a].L - F[a].C * .4) - (F[b].L - F[b].C * .4))[0];
+  c.fillStyle = `rgb(${F[bindF].rgb.map(Math.round)})`; c.fillRect(0, 0, cv.width, cv.height);
+  c.translate(e * k, e * k);
+  c.fillStyle = bgHex; c.fillRect(0, 0, q.W * k, q.H * k);
+  const ppi = median(F.map(f => Math.min(f.w, f.h))) / scaleIn, z = k / ppi;   // пиксели фото -> экран
+  const pat = F.map((f, i) => used.has(i) ? c.createPattern(f.tile, 'repeat') : null);
+  c.lineWidth = Math.max(.5, k * .05);
+  for (const p of q.P) {
+    const X = p.x * k, Y = p.y * k, W = p.w * k, H = p.h * k;
+    if (p.f < 0) c.fillStyle = bgHex; else {
+      const f = F[p.f], along = (p.v ? H : W) / z, across = (p.v ? W : H) / z;
+      const ox = p.u * (along < f.w ? f.w - along : f.w), oy = p.t * Math.max(0, f.h - across);
+      pat[p.f].setTransform(p.v ? new DOMMatrix([0, z, -z, 0, X + W + oy * z, Y - ox * z]) : new DOMMatrix([z, 0, 0, z, X - ox * z, Y - oy * z]));
+      c.fillStyle = pat[p.f];
+    }
+    c.beginPath();
+    if (p.p) { p.p.forEach(([x, y], i) => i ? c.lineTo(x * k, y * k) : c.moveTo(x * k, y * k)); c.closePath(); } else c.rect(X, Y, W, H);
+    c.fill();
+    if (!p.plain) { c.strokeStyle = p.f < 0 ? 'rgba(40,30,20,.10)' : `rgba(40,30,20,${k > 8 ? .28 : .14})`; c.stroke(); }
+    if (p.f >= 0 && !p.p && k > 5) { c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(X, Y, W, k * .1); c.fillStyle = 'rgba(30,20,10,.10)'; c.fillRect(X, Y + H - k * .14, W, k * .14); }
+  }
+}
