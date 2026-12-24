@@ -1,6 +1,6 @@
-# Публикует папку jelly-roll-quilts на GitHub Pages после каждого изменения в main:
+# Publishes the jelly-roll-quilts folder to GitHub Pages on every push to main:
 # https://elenaku.github.io/QuiltFlow/
-# Один раз включить: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+# One-time setup: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
 name: GitHub Pages
 
 on:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event.repository.has_pages   # пока Pages не включены, запуск пропускается
+    if: github.event.repository.has_pages   # skipped until Pages is enabled
     runs-on: ubuntu-latest
     environment:
       name: github-pages

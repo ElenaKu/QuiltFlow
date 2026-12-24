@@ -1,22 +1,22 @@
-# Jelly Roll Quilts
+# QuiltFlow: jelly roll quilt previews
 
-Сайт показывает, как будут выглядеть квилты из тканей одного Jelly Roll. Загружаете фото с миниатюрами тканей, сайт находит на нём образцы, рисует девять квилтов и советует, какой смотрится лучше. Лишние ткани можно убрать нажатием.
+Upload a photo of the fabrics in a jelly roll. The site finds each fabric, draws nine quilts made from them and suggests which one looks best. Click a fabric to leave it out.
 
-Всё считается в браузере: сервера, сборки и ключей нет.
+Site: https://elenaku.github.io/QuiltFlow/ (updates after every push to `main`)
 
-Сайт: https://elenaku.github.io/QuiltFlow/ (обновляется сам после каждого изменения в `main`)
+Everything runs in the browser. There is no server, build step or API key, and photos are not uploaded anywhere.
 
-## Запуск
+## Run locally
 
-Откройте `index.html` в браузере или запустите `npx serve .`
+Open `index.html` in a browser, or run `npx serve .`
 
-## Файлы
+## Files
 
-- `index.html`: страница и стили
-- `engine.js`: поиск тканей на фото, схемы квилтов (`DESIGNS`), оценка (`rate`), рисование
-- `app.js`: интерфейс
-- `sample.js`: пример с нарисованными тканями, который виден при первом открытии
+- `index.html`: page and styles
+- `engine.js`: fabric detection, quilt layouts (`DESIGNS`), rating (`rate`) and drawing
+- `app.js`: interface
+- `sample.js`: the drawn sample shown on the first visit
 
-## Как добавить схему
+## Add a layout
 
-Добавьте в `DESIGNS` объект с `id`, `name`, `en`, `level`, `note` и функцией `make`, которая возвращает размер квилта в дюймах и список деталей. Затем добавьте оценку с тем же `id` в `rate`.
+Add an object to `DESIGNS` with `id`, `name`, `level`, `note` and a `make` function that returns the quilt size in inches and the list of pieces. Then add a score with the same `id` in `rate`.

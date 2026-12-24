@@ -3,8 +3,9 @@ const $ = id => document.getElementById(id);
 const st = { frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, auto: true, src: null };
 let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false;
 
-const store = { get() { try { return JSON.parse(localStorage.getItem('quiltflow')); } catch { return null; } }, set() { try { localStorage.setItem('quiltflow', JSON.stringify(st)); } catch { /* места нет или хранилище закрыто */ } } };
-const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c;
+const store = { get() { try { return JSON.parse(localStorage.getItem('quiltflow')); } catch { return null; } }, set() { try { localStorage.setItem('quiltflow', JSON.stringify(st)); } catch { /* storage is full or blocked */ } } };
+const plural = (n, one, many) => n === 1 ? one : many;
+const yards = v => (Math.floor(v) || '') + ['', '¼', '½', '¾'][Math.round(v % 1 * 4)];
 const cm = v => Math.round(v * 2.54);
 const dpr = () => Math.min(2, devicePixelRatio || 1);
 const bg = () => st.bg || bestBack(F);
@@ -30,31 +31,31 @@ async function openPhoto(src, own) {
 
 function refresh() {
   all = makeFabrics(photo, st.frames);
-  $('count').textContent = `${all.length} ${plural(all.length, 'ткань', 'ткани', 'тканей')}`;
-  const s = $('status'); s.textContent = guessed ? 'Не вижу границ между тканями, поэтому поделил фото на сетку. ' : `${st.src ? 'На фото' : `${SAMPLE_NAME}:`} ${all.length} ${plural(all.length, 'ткань', 'ткани', 'тканей')}. `;
-  const a = document.createElement('a'); a.href = '#fabrics'; a.textContent = guessed ? 'Поправить рамки' : 'Проверить'; s.append(a);
+  $('count').textContent = `${all.length} ${plural(all.length, 'fabric', 'fabrics')}`;
+  const s = $('status'); s.textContent = guessed ? 'Could not see the gaps between fabrics, so the photo was split into a grid. ' : `${st.src ? 'Your photo:' : `${SAMPLE_NAME}:`} ${all.length} ${plural(all.length, 'fabric', 'fabrics')}. `;
+  const a = document.createElement('a'); a.href = '#fabrics'; a.textContent = guessed ? 'Fix the frames' : 'Check them'; s.append(a);
   $('undo').disabled = !undo.length;
   drawPhoto(); palette(); recolor();
 }
 
-// Палитра: frame.off — ткань найдена, но в квилты не идёт
+// Palette: frame.off means the fabric was found but is left out of the quilts
 function palette() {
   if (st.frames.every(f => f.off)) st.frames = st.frames.map(f => ({ ...f, off: false }));
   F = all.filter((_, i) => !st.frames[i].off);
   $('sw').replaceChildren(...all.map((f, i) => {
     const b = document.createElement('button'), c = document.createElement('canvas'), on = !st.frames[i].off;
     c.width = f.w; c.height = f.h; c.getContext('2d').drawImage(f.tile, 0, 0); b.append(c);
-    b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Ткань ${i + 1}`); b.title = on ? 'Убрать из квилтов' : 'Вернуть';
+    b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Fabric ${i + 1}`); b.title = on ? 'Leave out of the quilts' : 'Put back';
     b.onclick = () => toggle(i); return b;
   }));
-  $('used').textContent = F.length === all.length ? `В квилте все ткани: ${all.length}` : `В квилте ${F.length} из ${all.length} тканей`;
+  $('used').textContent = F.length === all.length ? `Using all ${all.length} ${plural(all.length, 'fabric', 'fabrics')}` : `Using ${F.length} of ${all.length} fabrics`;
   $('all').hidden = F.length === all.length;
   const n = lacking();
-  $('lack').textContent = n ? `Без убранных тканей не хватает ${n} ${plural(n, 'полосы', 'полос', 'полос')}. Здесь вместо них повторяются оставшиеся ткани, их нужно будет докупить.` : '';
+  $('lack').textContent = n ? `Without the fabrics you left out, the roll is ${n} ${plural(n, 'strip', 'strips')} short. The remaining fabrics are repeated here instead, so you would need to buy extra.` : '';
 }
-const lacking = () => all.length ? stripsOf(all).filter(i => st.frames[i].off).length : 0;   // сколько полос рулона убрано
+const lacking = () => all.length ? stripsOf(all).filter(i => st.frames[i].off).length : 0;   // strips of the roll that were left out
 function toggle(i) {
-  if (!st.frames[i].off && F.length === 1) { $('lack').textContent = 'Последнюю ткань убрать нельзя.'; return; }
+  if (!st.frames[i].off && F.length === 1) { $('lack').textContent = 'At least one fabric has to stay.'; return; }
   st.frames = st.frames.map((f, j) => j === i ? { ...f, off: !f.off } : f);
   palette(); recolor(); $('sw').children[i].focus({ preventScroll: true });
 }
@@ -71,7 +72,7 @@ function recolor() {
 function gallery() {
   $('grid').replaceChildren(...ranks.map((r, i) => {
     const d = DESIGNS.find(x => x.id === r.id), b = document.createElement('button'); b.dataset.id = r.id;
-    b.innerHTML = `<span class="pic"><canvas></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Тоже хорошо.' : 'Лучший выбор.'}</i> ` : ''}${r.why}</small>`;
+    b.innerHTML = `<span class="pic"><canvas></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Also good.' : 'Best choice.'}</i> ` : ''}${r.why}</small>`;
     const q = build(r.id, F, st.seed, bg()), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
     drawQuilt(c, q, F, bg(), w, st.scale, dpr()); c.style.width = w + 'px';
     b.onclick = () => { st.id = r.id; show(); store.set(); document.querySelector('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
@@ -83,12 +84,12 @@ function show() {
   const d = DESIGNS.find(x => x.id === st.id), i = ranks.findIndex(r => r.id === st.id), q = build(st.id, F, st.seed, bg());
   const box = document.querySelector('.wall').clientWidth, w = Math.min(box, 820 * q.W / q.H);
   drawQuilt($('big'), q, F, bg(), w, st.scale, dpr()); $('big').style.width = w + 'px';
-  $('big').setAttribute('aria-label', `Квилт «${d.name}» из ваших тканей`);
-  $('tag').textContent = i === 0 ? 'Лучший выбор для этих тканей' : i < 3 ? 'Тоже хорошо подходит' : `${i + 1}-е место из 9`;
-  $('name').textContent = d.name; $('en').textContent = d.en; $('why').textContent = ranks[i].why; $('note').textContent = d.note;
-  $('facts').innerHTML = [['Размер', `${cm(q.W)} × ${cm(q.H)} см`], ['Сложность', d.level], ['Полосы', lacking() ? `${ROLL - lacking()} из рулона + ${lacking()}` : '40, один рулон'], ['Ткань для фона', d.bg ? `${String(q.back.toFixed(1)).replace('.', ',')} м` : 'не нужна']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('big').setAttribute('aria-label', `${d.name} quilt made from your fabrics`);
+  $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of 9`;
+  $('name').textContent = d.name; $('why').textContent = ranks[i].why; $('note').textContent = d.note;
+  $('facts').innerHTML = [['Finished size', `${Math.round(q.W)} × ${Math.round(q.H)} in (${cm(q.W)} × ${cm(q.H)} cm)`], ['Difficulty', d.level], ['Strips', lacking() ? `${ROLL - lacking()} from the roll + ${lacking()} extra` : '40, one roll'], ['Background fabric', d.bg ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('bgbox').hidden = !d.bg; $('back').disabled = !st.seeds.length;
-  $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Свой цвет', ariaLabel: 'Свой цвет фона', onchange: e => { st.bg = e.target.value; recolor(); } }));
+  $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
   document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));
 }
 
@@ -113,7 +114,7 @@ $('photo').addEventListener('pointerdown', e => { if (!adding) return; const [x,
 $('photo').addEventListener('pointermove', e => { if (!drag) return; [drag.X, drag.Y] = at(e); drawPhoto(); });
 $('photo').addEventListener('pointerup', () => { if (!drag) return; const f = norm(drag); drag = null; if (f.w > .015 && f.h > .015) change(() => { st.frames = [...st.frames, ...splitFrame(f, num('rows'), num('cols'))]; }); else drawPhoto(); });
 $('photo').addEventListener('pointercancel', () => { drag = null; drawPhoto(); });
-$('add').onclick = () => { adding = !adding; $('add').setAttribute('aria-pressed', adding); $('add').textContent = adding ? 'Готово' : 'Добавить рамку'; $('addbox').hidden = !adding; $('photo').classList.toggle('add', adding); };
+$('add').onclick = () => { adding = !adding; $('add').setAttribute('aria-pressed', adding); $('add').textContent = adding ? 'Done' : 'Add a frame'; $('addbox').hidden = !adding; $('photo').classList.toggle('add', adding); };
 $('undo').onclick = () => { if (undo.length) { st.frames = undo.pop(); guessed = false; refresh(); } };
 $('find').onclick = () => { undo.push(st.frames); detect(); refresh(); };
 $('clear').onclick = () => change(() => { st.frames = []; });
@@ -126,7 +127,7 @@ $('scale').oninput = e => { st.scale = +e.target.value; show(); };
 async function take(file) {
   if (!file) return;
   const url = URL.createObjectURL(file);
-  try { await openPhoto(url, true); scrollTo(0, 0); } catch { $('status').textContent = 'Этот файл не открылся. Нужна картинка JPEG, PNG или WebP.'; }
+  try { await openPhoto(url, true); scrollTo(0, 0); } catch { $('status').textContent = 'That file did not open. Please use a JPEG, PNG or WebP image.'; }
   URL.revokeObjectURL(url);
 }
 $('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
@@ -139,12 +140,12 @@ $('save').onclick = async () => {
   const d = DESIGNS.find(x => x.id === st.id), c = document.createElement('canvas');
   drawQuilt(c, build(st.id, F, st.seed, bg()), F, bg(), 1600, st.scale, 1);
   const filename = `quilt-${d.id}.jpg`, data = await new Promise(r => c.toBlob(r, 'image/jpeg', .92));
-  if (!downloads) {   // обычный сайт, вне claude.ai
+  if (!downloads) {   // a regular website, outside claude.ai
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(data), download: filename });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return;
   }
   try { await downloads.save({ filename, data }); $('msg').textContent = ''; }
-  catch { $('msg').textContent = 'Картинка не сохранилась. Попробуйте ещё раз.'; }
+  catch { $('msg').textContent = 'The picture was not saved. Please try again.'; }
 };
 if (!window.claude) $('save').hidden = false;
 window.claude?.use?.('downloads').then(d => { downloads = d; $('save').hidden = !d; }).catch(() => {});

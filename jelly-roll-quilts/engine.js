@@ -1,6 +1,6 @@
-// Поиск тканей на фото, выкладка квилтов и оценка. Без DOM, кроме canvas для плиток ткани.
-const WOF = 42;            // рабочая длина полосы, дюймы
-const ROLL = 40;           // полос в рулоне
+// Finds fabrics in a photo, lays out quilts and rates them. No DOM except canvases for fabric tiles.
+const WOF = 42;            // usable strip length, inches
+const ROLL = 40;           // strips in a roll
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] || 0; };
@@ -20,13 +20,13 @@ function lab(r, g, b) {
 const dE = (p, q) => Math.hypot(p.L - q.L, p.a - q.a, p.b - q.b);
 const hexLab = h => lab(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
 
-// ---------- поиск образцов: белые промежутки по строкам, затем по столбцам ----------
+// ---------- finding swatches: white gaps by rows, then by columns ----------
 function findSwatches(img) {
   const { width: W, height: H, data: d } = img;
-  // Цвет промежутков: самое светлое на фото (бумага не всегда чисто белая)
+  // Gap color: the lightest color in the photo (paper is not always pure white)
   const top = [0, 1, 2].map(j => { const v = []; for (let i = j; i < d.length; i += 4 * 97) v.push(d[i]); v.sort((p, q) => p - q); return v[v.length * .985 | 0]; });
   const dark = (x, y) => { const i = (y * W + x) * 4; return Math.max(0, top[0] - d[i]) + Math.max(0, top[1] - d[i + 1]) + Math.max(0, top[2] - d[i + 2]); };
-  // Полосы между промежутками. Слишком широкий «промежуток» — это светлая ткань, а не зазор.
+  // Runs between gaps. A "gap" that is too wide is a light fabric, not a gap.
   const cutAt = (level, tol) => {
     const n = level.length, runs = [];
     for (let i = 0; i < n; i++) { const g = level[i] < tol, l = runs.at(-1); if (l && l.g === g) l.b = i + 1; else runs.push({ g, a: i, b: i + 1 }); }
@@ -35,7 +35,7 @@ function findSwatches(img) {
     runs.forEach(r => { if (r.g && m && r.b - r.a > m * .6 && r.a > 0 && r.b < n) cells.push(r); });
     return cells.sort((p, q) => p.a - q.a);
   };
-  // Порог подбираем: лучший даёт больше всего клеток одинакового размера
+  // Try several thresholds: the best one gives the most cells of equal size
   const cut = (n, m, get) => {
     const level = Array.from({ length: n }, (_, i) => { const v = new Uint16Array(m); for (let j = 0; j < m; j++) v[j] = get(i, j); v.sort(); return v[m * .93 | 0]; });
     let best = [], top = -1e9;
@@ -51,7 +51,7 @@ function findSwatches(img) {
     const h = r.b - r.a;
     const cols = cut(W, h, (x, y) => dark(x, r.a + y));
     const m = median(cols.map(c => c.b - c.a));
-    // обломки одной ткани склеиваем обратно
+    // join pieces of one fabric back together
     for (let i = 0; i < cols.length - 1; i++)
       if (Math.min(cols[i].b - cols[i].a, cols[i + 1].b - cols[i + 1].a) < m * .6 && cols[i + 1].b - cols[i].a < m * 1.15) { cols[i] = { a: cols[i].a, b: cols[i + 1].b }; cols.splice(i + 1, 1); i--; }
     cols.forEach(c => cells.push({ x: c.a, y: r.a, w: c.b - c.a, h, ri, only: cols.length === 1 }));
@@ -60,7 +60,7 @@ function findSwatches(img) {
   cells = cells.filter(c => c.h > mh * .45 && c.w > mw * .45 && c.w > 12 && c.h > 12 && !(c.only && cells.length > 4 && c.w > W * .7));
   return cells.map(c => {
     const edge = (c.x < 4 || c.x + c.w > W - 4) && (c.y < 4 || c.y + c.h > H - 4);
-    const k = edge ? .13 : .03;   // у крайних образцов часто скруглён угол
+    const k = edge ? .13 : .03;   // corner swatches are often rounded
     return { x: (c.x + c.w * k) / W, y: (c.y + c.h * k) / H, w: c.w * (1 - 2 * k) / W, h: c.h * (1 - 2 * k) / H };
   });
 }
@@ -71,7 +71,7 @@ function splitFrame(f, rows, cols) {
   return out;
 }
 
-// ---------- ткань: зеркальная плитка и её цвет ----------
+// ---------- fabric: mirrored tile and its color ----------
 function makeFabrics(photo, frames) {
   return frames.map(f => {
     const sx = f.x * photo.width, sy = f.y * photo.height, w = Math.max(4, Math.round(f.w * photo.width)), h = Math.max(4, Math.round(f.h * photo.height));
@@ -87,7 +87,7 @@ function makeFabrics(photo, frames) {
   });
 }
 
-// ---------- раскрой: каждая деталь берётся из полосы, где она ещё помещается ----------
+// ---------- cutting: each piece comes from a strip that still has room for it ----------
 function cutter(strips, r) {
   const left = strips.map(f => ({ f, len: WOF }));
   const take = (len, avoid = []) => {
@@ -100,22 +100,22 @@ function cutter(strips, r) {
   return take;
 }
 
-// Деталь: x,y,w,h в дюймах готового квилта; f — номер ткани или -1 (фон); v — полоса идёт вертикально; p — точки многоугольника
+// Piece: x,y,w,h in finished inches; f is the fabric index or -1 (background); v means a vertical strip; p holds polygon points
 const R = (x, y, w, h, f, v = h > w) => ({ x, y, w, h, f, v });
 const byL = (S, F) => [...S].sort((a, b) => F[a].L - F[b].L);
-function tiers(S, F, k, r) {     // k групп от тёмных к светлым
+function tiers(S, F, k, r) {     // k groups from dark to light
   const s = byL(S, F), n = s.length / k; return Array.from({ length: k }, (_, i) => shuffle(s.slice(i * n, (i + 1) * n), r));
 }
 const contrasty = (S, F, bg, n) => [...S].sort((a, b) => dE(F[b], bg) - dE(F[a], bg)).slice(0, n);
 
 const DESIGNS = [
-  { id: 'log', name: 'Бревенчатая изба', en: 'Log Cabin', level: 'Средне', note: 'Светлая и тёмная половины блока складываются в большие ромбы.',
+  { id: 'log', name: 'Log Cabin', level: 'Medium', note: 'The light and dark halves of the blocks join into large diamonds.',
     make(S, F, r) {
       const s = byL(S, F), c = [...S].sort((a, b) => F[b].C - F[a].C).slice(0, 2), rest = [...s];
       c.forEach(f => rest.splice(rest.indexOf(f), 1));
       const light = cutter(rest.slice(-16), r), dark = cutter(rest.slice(0, 22), r), P = [], jobs = [];
       for (let by = 0; by < 6; by++) for (let bx = 0; bx < 4; bx++) {
-        // светлая сторона вокруг центра: сверху-слева; через один блок отражаем
+        // the light side is top left of the center; every other block is mirrored
         const fx = bx % 2, fy = by % 2;
         const add = (x, y, w, h, kind) => { const q = R(bx * 10 + (fx ? 10 - x - w : x), by * 10 + (fy ? 10 - y - h : y), w, h, 0); P.push(q); jobs.push({ q, kind, b: by * 4 + bx }); };
         add(4, 4, 2, 2, 'c');
@@ -128,7 +128,7 @@ const DESIGNS = [
       });
       return { W: 40, H: 60, P };
     } },
-  { id: 'coins', name: 'Монетки', en: 'Stacked Coins', level: 'Легко', bg: true, note: 'Стопки коротких полос, между ними спокойный фон. Рисунок ткани хорошо виден.',
+  { id: 'coins', name: 'Stacked Coins', level: 'Easy', bg: true, note: 'Stacks of short strips with a calm background between them. The prints are easy to see.',
     make(S, F, r) {
       const P = [], coins = Array.from({ length: 5 }, () => []);
       shuffle(S, r).forEach((f, i) => { for (let k = 0; k < 4; k++) coins[(i + k) % 5].push(f); });
@@ -137,7 +137,7 @@ const DESIGNS = [
       for (let i = 0; i < 5; i++) P.push(R(3 + i * 11, 0, 8, 3, -1), R(3 + i * 11, 67, 8, 3, -1));
       return { W: 58, H: 70, P };
     } },
-  { id: 'stars', name: 'Звёзды', en: 'Sawtooth Stars', level: 'Сложно', bg: true, note: 'По одной полосе на звезду, сердцевина из другой ткани.',
+  { id: 'stars', name: 'Sawtooth Stars', level: 'Hard', bg: true, note: 'One strip per star, with the center from another fabric.',
     make(S, F, r, bg) {
       const s = shuffle(contrasty(S, F, bg, 35), r), P = [];
       for (let i = 0; i < 35; i++) {
@@ -154,7 +154,7 @@ const DESIGNS = [
       for (let y = 0; y < 7; y++) for (let x = 0; x < 6; x++) P.push(R(x * 10, 2 + y * 10, 2, 8, -1));
       return { W: 52, H: 72, P };
     } },
-  { id: 'trip', name: 'Вокруг света', en: 'Scrappy Trip Around the World', level: 'Средне', note: 'Квадратики идут по диагонали от тёмного к светлому и образуют ромбы.',
+  { id: 'trip', name: 'Scrappy Trip Around the World', level: 'Medium', note: 'Small squares run diagonally from dark to light and form diamonds.',
     make(S, F, r) {
       const T = tiers(shuffle(S, r).slice(0, 36), F, 6, r), P = [], order = shuffle([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5], r);
       for (let b = 0; b < 12; b++) {
@@ -166,7 +166,7 @@ const DESIGNS = [
       }
       return { W: 36, H: 48, P };
     } },
-  { id: 'rail', name: 'Изгородь', en: 'Rail Fence', level: 'Легко', note: 'Блоки из четырёх полос поворачиваются через один и дают зигзаг.',
+  { id: 'rail', name: 'Rail Fence', level: 'Easy', note: 'Every other four-strip block is turned, which makes a zigzag.',
     make(S, F, r) {
       const T = tiers(S, F, 4, r), P = [], sets = shuffle(Array.from({ length: 40 }, (_, i) => i % 10), r);
       sets.forEach((k, b) => {
@@ -175,9 +175,9 @@ const DESIGNS = [
       });
       return { W: 40, H: 64, P };
     } },
-  { id: 'race', name: 'Скоростной квилт', en: 'Jelly Roll Race', level: 'Очень легко', note: 'Полосы сшиваются в одну ленту, лента складывается пополам пять раз.',
+  { id: 'race', name: 'Jelly Roll Race', level: 'Very easy', note: 'The strips are sewn into one long ribbon, which is folded in half and sewn five times.',
     make(S, F, r) {
-      let x = -18, rows = [[]];                        // первые 18" отрезают, чтобы стыки не совпали
+      let x = -18, rows = [[]];                        // the first 18" is cut off so the joins do not line up
       spread(shuffle(S, r)).forEach(f => { rows[0].push({ a: Math.max(0, x), b: x + WOF, f }); x += WOF; });
       let L = x;
       for (let k = 0; k < 5; k++) {
@@ -187,14 +187,14 @@ const DESIGNS = [
       }
       return { W: L, H: 64, P: rows.flatMap((q, y) => q.map(s => R(s.a, y * 2, s.b - s.a, 2, s.f, false))) };
     } },
-  { id: 'ombre', name: 'Переход цвета', en: 'Ombre Squares', level: 'Средне', note: 'Все 640 квадратиков разложены по цвету, от угла к углу.',
+  { id: 'ombre', name: 'Ombre Squares', level: 'Medium', note: 'All 640 squares are sorted by color from corner to corner.',
     make(S, F, r) {
       const q = colorOrder(S, F).flatMap(f => Array(16).fill(f)), cells = [];
       for (let y = 0; y < 32; y++) for (let x = 0; x < 20; x++) cells.push({ x, y, k: x * 1.15 + y + r() * 3.2 });
       cells.sort((a, b) => a.k - b.k);
       return { W: 40, H: 64, P: cells.map((c, i) => R(c.x * 2, c.y * 2, 2, 2, q[i])) };
     } },
-  { id: 'plus', name: 'Плюсы', en: 'Plus Quilt', level: 'Средне', note: 'Крестики входят друг в друга без фона, весь квилт из рулона.',
+  { id: 'plus', name: 'Plus Quilt', level: 'Medium', note: 'The pluses interlock with no background, so the whole top comes from the roll.',
     make(S, F, r) {
       const take = cutter(S, r), P = [], at = {}, W = 20, H = 26;
       const clip = (x, y, w, h, f) => { const a = Math.max(0, x), b = Math.max(0, y), c = Math.min(W, x + w), d = Math.min(H, y + h); if (c > a && d > b) P.push(R(a * 2, b * 2, (c - a) * 2, (d - b) * 2, f, false)); };
@@ -206,7 +206,7 @@ const DESIGNS = [
       }
       return { W: 40, H: 52, P };
     } },
-  { id: 'trees', name: 'Ёлочки', en: 'Strip Trees', level: 'Средне', bg: true, note: 'Каждая ёлка собрана из четырёх ярусов разных тканей.',
+  { id: 'trees', name: 'Strip Trees', level: 'Medium', bg: true, note: 'Each tree has four tiers in different fabrics.',
     make(S, F, r, bg) {
       const s = contrasty(S, F, bg, 36), trunk = byL(s, F).slice(0, 2), rest = [...s]; trunk.forEach(f => rest.splice(rest.indexOf(f), 1));
       const take = cutter(rest, r), P = [R(0, 0, 62, 74, -1)], jobs = [];
@@ -225,12 +225,12 @@ const DESIGNS = [
     } },
 ];
 
-function spread(a) {   // одинаковые ткани не стоят рядом
+function spread(a) {   // keep equal fabrics apart
   a = [...a];
   for (let i = 1; i < a.length; i++) if (a[i] === a[i - 1]) for (let j = 0; j < a.length; j++) if (a[j] !== a[i] && a[j - 1] !== a[i] && a[j + 1] !== a[i] && a[i + 1] !== a[j]) { [a[i], a[j]] = [a[j], a[i]]; break; }
   return a;
 }
-function colorOrder(S, F) {   // нейтральные от светлых к тёмным, затем цвета по кругу с самого широкого разрыва
+function colorOrder(S, F) {   // neutrals from light to dark, then colors around the wheel starting at the widest gap
   const n = S.filter(f => F[f].C < 22).sort((a, b) => F[b].L - F[a].L), c = S.filter(f => F[f].C >= 22);
   const h = [...new Set(c.map(f => F[f].hue))].sort((a, b) => a - b);
   let start = 0, gap = -1;
@@ -240,9 +240,9 @@ function colorOrder(S, F) {   // нейтральные от светлых к �
   return [...n, ...c];
 }
 
-const BACKS = [['Кремовый', '#f6efe0'], ['Белый', '#ffffff'], ['Серый', '#a9a7a3'], ['Графит', '#33363b'], ['Тёмно-синий', '#1f2c4d'], ['Тёмно-зелёный', '#1d4034']];
+const BACKS = [['Cream', '#f6efe0'], ['White', '#ffffff'], ['Gray', '#a9a7a3'], ['Charcoal', '#33363b'], ['Navy', '#1f2c4d'], ['Dark green', '#1d4034']];
 const stripsOf = F => Array.from({ length: ROLL }, (_, i) => i % F.length);
-function separation(F, hex) {  // насколько отделяется от фона десятая часть самых похожих на него полос
+function separation(F, hex) {  // how well the strips closest to the background still stand out
   const b = hexLab(hex), d = contrasty(stripsOf(F), F, b, 36).map(f => dE(F[f], b)); return d[32];
 }
 const bestBack = F => BACKS.map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 : 0)]).sort((a, b) => b[1] - a[1])[0][0];
@@ -252,12 +252,12 @@ function build(id, F, seed, bgHex) {
   q.P.forEach(p => { p.u = r(); p.t = r(); });
   if (D.bg) {
     const area = q.bgArea || q.P.filter(p => p.f < 0).reduce((s, p) => s + (p.w + .5) * (p.h + .5), 0);
-    q.back = Math.ceil(area * (q.bgArea ? 1.35 : 1.1) / 42 / 36 * 4) / 4 * .9144;   // метры ткани шириной 42"
+    q.back = Math.ceil(area * (q.bgArea ? 1.35 : 1.1) / 42 / 36 * 4) / 4;   // yards of 42" wide fabric
   }
   return q;
 }
 
-// ---------- что смотрится лучше ----------
+// ---------- what looks better ----------
 function rate(F, bgHex) {
   const S = stripsOf(F), L = S.map(f => F[f].L), mL = mean(L), sd = Math.sqrt(mean(L.map(v => (v - mL) ** 2)));
   const s = byL(S, F), split = mean(s.slice(-16).map(f => F[f].L)) - mean(s.slice(0, 22).map(f => F[f].L));
@@ -265,24 +265,24 @@ function rate(F, bgHex) {
   const lights = L.filter(v => v > 78).length, darks = L.filter(v => v < 62).length, sep = separation(F, bgHex);
   const con = clamp(split / 32), val = clamp(sd / 17), pop = clamp(sep / 34), many = clamp(hues / 5);
   const lost = contrasty(S, F, hexLab(bgHex), 40).filter(f => dE(F[f], hexLab(bgHex)) < 14).length;
-  const T = `${lights} светлых и ${darks} тёмных полос`;
-  const popYes = 'Все полосы отделяются от выбранного фона.', popNo = `${lost} из 40 полос почти сливаются с фоном. Попробуйте другой фон.`;
-  const popTxt = lost > 4 ? popNo : popYes, bigTxt = big > .3 ? 'Много крупных рисунков, а здесь детали мелкие и рисунок режется.' : 'Рисунки в основном мелкие и не теряются в маленьких деталях.';
+  const T = `${lights} light and ${darks} dark strips`;
+  const popYes = 'The strips stand out from this background.', popNo = `${lost} of 40 strips almost blend into the background. Try another one.`;
+  const popTxt = lost > 4 ? popNo : popYes, bigTxt = big > .3 ? 'Many prints are large, and the small pieces here cut them up.' : 'Most prints are small, so they still read well in small pieces.';
   const res = {
-    log: [.3 + .62 * con, con > .75 ? `В рулоне ${T}, поэтому ромбы читаются чётко.` : `В рулоне ${T}, разница по тону мала, и ромбы будут мягкими.`],
-    coins: [.38 + .3 * pop + .2 * big + .08 * many, `${popTxt} ${big > .3 ? 'Крупные рисунки видны целиком.' : 'Подходит, если хочется простора.'}`],
+    log: [.3 + .62 * con, con > .75 ? `With ${T}, the diamonds show clearly.` : `With ${T}, the contrast is low and the diamonds will look soft.`],
+    coins: [.38 + .3 * pop + .2 * big + .08 * many, `${popTxt} ${big > .3 ? 'Large prints stay visible.' : 'A good pick for an open, airy look.'}`],
     stars: [.3 + .5 * pop - .15 * big + .08 * con, `${popTxt} ${bigTxt}`],
-    trip: [.32 + .45 * val + .08 * many - .1 * big, val > .7 ? 'Тона хватает на шесть ступеней от тёмного к светлому.' : 'Тона близкие, диагонали получатся нежными.'],
-    rail: [.36 + .42 * val, val > .7 ? 'Между светлыми и тёмными полосами хороший контраст, зигзаг заметен.' : 'Контраст между полосами мал, зигзаг едва заметен.'],
-    race: [.5 + .15 * many + .12 * (1 - val) - .1 * val, val > .8 ? 'Полосы идут случайно, и при таком контрасте квилт выйдет пёстрым.' : 'Ткани близки по тону, и случайный порядок полос смотрится ровно.'],
-    ombre: [.3 + .25 * val + .32 * many - .1 * big, hues > 3 ? 'Цветов достаточно для длинного плавного перехода.' : 'Цветовых групп мало, переход будет ступенями.'],
+    trip: [.32 + .45 * val + .08 * many - .1 * big, val > .7 ? 'There is enough range for six steps from dark to light.' : 'The tones are close, so the diagonals will look soft.'],
+    rail: [.36 + .42 * val, val > .7 ? 'Light and dark strips contrast well, so the zigzag shows.' : 'The strips have little contrast, so the zigzag barely shows.'],
+    race: [.5 + .15 * many + .12 * (1 - val) - .1 * val, val > .8 ? 'The strips fall in random order, and with this much contrast the quilt will look busy.' : 'The tones are close, so a random strip order looks even.'],
+    ombre: [.3 + .25 * val + .32 * many - .1 * big, hues > 3 ? 'There are enough colors for a long, smooth blend.' : 'There are few color groups, so the blend will look stepped.'],
     plus: [.5 + .16 * many + .12 * val - .18 * big, bigTxt],
-    trees: [.34 + .42 * pop - .06 * big + (hues && color.some(f => F[f].hue > 100 && F[f].hue < 170) ? .06 : 0), `${popTxt} ${color.some(f => F[f].hue > 100 && F[f].hue < 170) ? 'Зелёные ткани поддерживают тему.' : 'Зелёных тканей в рулоне нет, ёлки получатся условными.'}`],
+    trees: [.34 + .42 * pop - .06 * big + (hues && color.some(f => F[f].hue > 100 && F[f].hue < 170) ? .06 : 0), `${popTxt} ${color.some(f => F[f].hue > 100 && F[f].hue < 170) ? 'The green fabrics suit the theme.' : 'There are no green fabrics, so the trees will look more abstract.'}`],
   };
   return DESIGNS.map(d => ({ id: d.id, score: res[d.id][0], why: res[d.id][1] })).sort((a, b) => b.score - a.score);
 }
 
-// ---------- рисование ----------
+// ---------- drawing ----------
 function drawQuilt(cv, q, F, bgHex, cssW, scaleIn, dpr) {
   const e = .5, k = cssW * dpr / (q.W + 2 * e);
   cv.width = Math.round((q.W + 2 * e) * k); cv.height = Math.round((q.H + 2 * e) * k);
@@ -291,7 +291,7 @@ function drawQuilt(cv, q, F, bgHex, cssW, scaleIn, dpr) {
   c.fillStyle = `rgb(${F[bindF].rgb.map(Math.round)})`; c.fillRect(0, 0, cv.width, cv.height);
   c.translate(e * k, e * k);
   c.fillStyle = bgHex; c.fillRect(0, 0, q.W * k, q.H * k);
-  const ppi = median(F.map(f => Math.min(f.w, f.h))) / scaleIn, z = k / ppi;   // пиксели фото -> экран
+  const ppi = median(F.map(f => Math.min(f.w, f.h))) / scaleIn, z = k / ppi;   // photo pixels -> screen
   const pat = F.map((f, i) => used.has(i) ? c.createPattern(f.tile, 'repeat') : null);
   c.lineWidth = Math.max(.5, k * .05);
   for (const p of q.P) {

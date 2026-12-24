@@ -1,10 +1,10 @@
-// Пример, с которым сайт открывается в первый раз: 40 тканей нарисованы здесь же, чужих картинок нет
-const SAMPLE_NAME = 'Нарисованный пример';
+// The sample shown on the first visit: 40 fabrics drawn right here, no third-party images
+const SAMPLE_NAME = 'Drawn sample';
 const SAMPLE_PHOTO = (() => {
   const S = 120, GAP = 6, COLS = 8, ROWS = 5, cv = document.createElement('canvas');
   cv.width = COLS * (S + GAP) + GAP; cv.height = ROWS * (S + GAP) + GAP;
   const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-  // пары «фон, рисунок» от светлых к тёмным
+  // "ground, print" pairs from light to dark
   const tone = [
     [['#f3e7d3', '#c8553d'], ['#f3e7d3', '#2f5d73'], ['#f1dfd2', '#d99a2b'], ['#e9e3d0', '#6f8f5a'], ['#f3e7d3', '#8a6f5a'], ['#efd9d0', '#b23a48'], ['#e6ebe6', '#2f5d73'], ['#f5ead0', '#c8553d']],
     [['#eec3b0', '#fff3e6'], ['#e8b45a', '#fff3e6'], ['#f0c98a', '#c8553d'], ['#b9cba0', '#fff3e6'], ['#a9c6cf', '#fff3e6'], ['#e3a79a', '#b23a48'], ['#d8c2a5', '#8a6f5a'], ['#c5d6cf', '#2f5d73']],
