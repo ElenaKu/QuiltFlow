@@ -14,9 +14,10 @@ Open `index.html` in a browser, or run `npx serve .`
 
 - `index.html`: page and styles
 - `engine.js`: fabric detection, quilt layouts (`DESIGNS`), rating (`rate`) and drawing
+- `sew.js`: sewing instructions (`SEW`), cutting lists and yardage
 - `app.js`: interface
 - `sample.js`: the drawn sample shown on the first visit
 
 ## Add a layout
 
-Add an object to `DESIGNS` with `id`, `name`, `level`, `note` and a `make` function that returns the quilt size in inches and the list of pieces. Then add a score with the same `id` in `rate`.
+Add an object to `DESIGNS` with `id`, `name`, `level`, `note` and a `make` function that returns the quilt size in inches and the list of pieces. Then add a score with the same `id` in `rate` and instructions in `SEW`.

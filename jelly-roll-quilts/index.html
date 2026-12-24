@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>QuiltFlow</title>
-<meta name="claude:search" content="Jelly roll quilt visualizer. Upload a photo of fabric swatches, and the page finds each fabric and previews 21 quilts made from them, with advice on which looks best, finished size and yardage. Click a fabric to leave it out. A deep teal stage with one large quilt above a gallery of options.">
+<meta name="claude:search" content="Jelly roll quilt visualizer. Upload a photo of fabric swatches, and the page finds each fabric and previews 21 quilts made from them, with advice on which looks best, finished size, yardage and step-by-step sewing instructions. Click a fabric to leave it out. A deep teal stage with one large quilt above a gallery of options.">
 <meta name="description" content="Upload a photo of your jelly roll fabrics and preview 21 quilts made from them.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@600&display=swap">
@@ -50,6 +50,23 @@ section{padding-block:44px}section .lead{color:var(--mut);margin:10px 0 24px;max
 .pal{margin-top:22px;padding-top:16px;border-top:1px solid #ffffff33}.pal .row{justify-content:space-between}
 .num{width:70px;min-height:44px;font:500 16px "Golos Text",sans-serif;border:1px solid var(--mut);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
 .fine{font-size:14px;color:var(--mut);margin-top:16px;max-width:64ch}
+#sew h3{margin:30px 0 12px;font-size:19px}#sew h4{margin:0 0 6px;font-size:16px}.sewhead{justify-content:space-between}
+#need{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px 24px;margin:0;padding-block:16px;border-block:1px solid var(--line)}#need dt{color:var(--mut);font-size:14px}#need dd{margin:0;font-weight:600}
+#cutlist{display:grid;gap:18px}#cutlist ul{margin:0;padding-left:20px}#sew figure{margin:30px 0 0}#block{display:block;max-width:100%;border:1px solid var(--line)}figcaption{font-size:14px;color:var(--mut);margin-top:8px}
+#steps{margin:0;padding-left:26px;max-width:72ch}#steps li{padding:0 0 12px 6px}#steps li::marker{font-weight:600}.body{max-width:72ch}
+.sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:16px}.sets>div{display:grid;align-content:start}.sets span{font-size:14px;color:var(--mut)}.sets canvas{width:100%;height:22px;object-fit:cover;border-bottom:1px solid #0003}
+.sets.long{grid-template-columns:minmax(0,1fr)}.sets.long>div{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px}.sets.long span{grid-column:1/-1}.sets.long canvas{height:40px}
+summary{cursor:pointer;font-weight:600;min-height:44px;padding-top:10px}details{margin-top:24px}#fablist{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:10px 24px}#fablist li{display:flex;gap:12px;align-items:center;font-size:15px}#fablist canvas{width:46px;height:46px;object-fit:cover;border-radius:4px;flex:none}
+.onpaper{display:none}
+@page{margin:14mm}
+@media print{
+:root,:root[data-theme]{color-scheme:light!important;--bg:#fff;--ink:#000;--mut:#444;--line:#bbb}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{font-size:11pt;line-height:1.4}.in{padding:0;max-width:none}.top,.info .row,.pal,#bgbox,.info .lab,#scale,#variants,#fabrics,.print,#msg,.tag,summary{display:none!important}.onpaper{display:block}
+.stage{background:none;color:#000;padding:0;overflow:visible}.show{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10mm}.facts,.facts dt{color:#000;border-color:#bbb}.facts{grid-template-columns:minmax(0,1fr)}.info h2{font-size:22pt}
+#big{box-shadow:none;max-height:120mm;width:auto!important}#sew{padding:0}#sewname{font-size:17pt;margin-top:8mm}#sew h3{font-size:13pt;margin:6mm 0 3mm;break-after:avoid}#sew .lead{margin:2mm 0}
+#need{grid-template-columns:repeat(3,minmax(0,1fr));padding-block:3mm;gap:3mm 6mm}#sew .cut{grid-template-columns:minmax(0,1fr) 62mm;gap:8mm}#block{width:62mm!important}#sew figure{margin-top:6mm}
+#steps li{padding-bottom:2mm}#steps li,#fablist li,figure,#need,.sets>div{break-inside:avoid}.sets canvas{height:14px}.sets.long canvas{height:28px}#fablist{grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 6mm;margin-top:3mm}#fablist li{font-size:9.5pt}#fablist canvas{width:30px;height:30px}#byfabric{margin:0}
+}
 body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
 @media(max-width:640px){.show,.cut{grid-template-columns:minmax(0,1fr)}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}#grid .pic{height:210px;padding:10px}#grid h3{font-size:14px;overflow-wrap:anywhere}#grid small{font-size:14px}}
 </style></head><body>
@@ -61,7 +78,7 @@ body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
     <div class="info">
       <span class="tag" id="tag"></span><h2 id="name"></h2><p id="why"></p><p id="note"></p>
       <dl class="facts" id="facts"></dl>
-      <div class="row"><button id="mix">Shuffle</button><button id="back">Previous</button><button id="save" hidden>Download picture</button></div>
+      <div class="row"><a class="btn" href="#sew">Sewing instructions</a><button id="mix">Shuffle</button><button id="back">Previous</button><button class="print" hidden>Print or save PDF</button><button id="save" hidden>Download picture</button></div>
       <p id="msg" role="status"></p>
       <div class="pal"><div class="row"><h3 id="used"></h3><button id="all">Use all fabrics</button></div>
         <p>Click a fabric to leave it out of the quilts. Click again to put it back.</p><div id="sw"></div><p id="lack" role="status"></p></div>
@@ -71,6 +88,17 @@ body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
   </div>
 </div></div>
 <section id="variants"><div class="in"><h2>21 quilts from this roll</h2><p class="lead">The best matches for these fabrics come first. The order is based on lightness, color and print size. It is advice, not a rule.</p><div class="row" id="filters"></div><div id="grid"></div></div></section>
+<section id="sew"><div class="in">
+  <div class="row sewhead"><h2 id="sewname"></h2><button class="print" hidden>Print or save PDF</button></div>
+  <p class="lead">Sew with ¼ in seams, right sides together. All cut sizes already include the seams.</p>
+  <h3>What you need</h3><dl id="need"></dl>
+  <div class="cut"><div><h3>Cut</h3><div id="cutlist"></div></div>
+    <figure id="blockbox"><canvas id="block" role="img"></canvas><figcaption id="blockcap"></figcaption></figure></div>
+  <div id="sets"><div id="setlist"></div></div>
+  <h3>Sew the top</h3><ol id="steps"></ol>
+  <h3>Finish the quilt</h3><p class="body">Layer the backing, batting and top. Baste, then quilt by hand or machine. Trim the edges even. Join the binding strips, fold them in half along the length, sew them around the edge and stitch the fold down on the other side.</p>
+  <details id="byfabric"><summary>Cutting list for each fabric</summary><h3 class="onpaper">Cutting list for each fabric</h3><p class="body">This matches the picture above. If you shuffle or change fabrics, the list changes too.</p><ul id="fablist"></ul></details>
+</div></section>
 <section class="edit" id="fabrics"><div class="in"><h2>Fabrics in the photo</h2><p class="lead">These frames show what was recognized as fabric. If a frame holds something else, such as a caption, click it to delete it. If a fabric was missed, add a frame yourself.</p>
   <div class="cut"><canvas id="photo" role="img" aria-label="Photo with frames around the fabrics found"></canvas>
   <div><h3 id="count" style="margin-bottom:16px"></h3>
@@ -79,5 +107,5 @@ body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
       <div class="row"><label>Rows <input class="num" id="rows" type="number" min="1" max="12" value="1"></label><label>Columns <input class="num" id="cols" type="number" min="1" max="12" value="1"></label></div></div>
     <p class="fine">Based on 40 strips, 2½ × 42 inches each. With fewer than 40 fabrics, some strips repeat. With more, the extra ones are not used. Sizes are finished sizes without borders, with ¼ inch seams already taken out. Print scale is approximate, because a thumbnail does not show the real size.</p>
   </div></div></div></section>
-<script src="sample.js"></script><script src="engine.js"></script><script src="app.js"></script>
+<script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="app.js"></script>
 </body></html>

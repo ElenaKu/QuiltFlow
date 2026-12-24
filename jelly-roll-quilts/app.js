@@ -94,7 +94,43 @@ function show() {
   $('facts').innerHTML = [['Finished size', `${Math.round(q.W)} × ${Math.round(q.H)} in (${cm(q.W)} × ${cm(q.H)} cm)`], ['Difficulty', d.level], ['Strips', lacking() ? `One roll + ${lacking()} extra` : 'One jelly roll'], ['Background fabric', d.bg ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('bgbox').hidden = !d.bg; $('back').disabled = !st.seeds.length;
   $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
+  instructions(d, q);
   document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));
+}
+
+// ---------- sewing instructions ----------
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const chip = i => { const f = F[i], c = el('canvas', { width: f.w, height: f.h }); c.getContext('2d').drawImage(f.tile, 0, 0); return c; };
+function instructions(d, q) {
+  const s = SEW[d.id], need = supplies(q), bgc = d.bg ? bgCuts(d.id, q) : [], prints = q.P.filter(p => p.f >= 0), n = lacking();
+  $('sewname').textContent = `How to sew ${d.name}`;
+  $('need').replaceChildren(...[
+    ['Jelly roll', `1 roll, 40 strips 2½ × 42 in${n ? `, plus ${n} extra ${plural(n, 'strip', 'strips')}` : ''}`],
+    ...(d.bg ? [['Background', `${yards(q.back)} yd`]] : []),
+    ['Binding', `${yards(need.bindYd)} yd, ${need.bind} strips 2½ in wide`],
+    ['Backing', `${yards(need.back)} yd of 42 in wide fabric`],
+    ['Batting', `${need.batting[0]} × ${need.batting[1]} in`]].map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b }))));
+
+  const line = c => el('li', {}, `${cutName(c)}${c[1] > WOF ? ', join strips to get this length' : ''}`);
+  const setCut = { trip: '12 slices 2½ in wide from each of the 6 tubes', rail: '4 blocks 8½ in wide from each of the 10 strip sets', weave: '6 blocks 6½ in wide from each of the 12 strip sets', waves: '16 slices 2½ in wide from each of the 2 tubes' }[d.id];
+  const fromRoll = s.cuts ? s.cuts.map(([a, b]) => el('li', {}, el('b', { textContent: a + '. ' }), b)) : setCut ? [el('li', { textContent: 'Sew whole strips into sets first, then cut:' }), el('li', { textContent: setCut })] : groups(prints).map(line);
+  $('cutlist').replaceChildren(el('div', {}, el('h4', { textContent: 'From the jelly roll' }), el('ul', {}, ...fromRoll)), ...(d.bg ? [el('div', {}, el('h4', { textContent: 'From the background fabric' }), el('ul', {}, ...bgc.map(line)))] : []));
+
+  // block diagram: the same pieces, pulled apart
+  const [x, y, w, h, cap] = s.block, part = { W: w, H: h, P: q.P.filter(p => p.x < x + w && p.y < y + h && p.x + p.w > x && p.y + p.h > y).map(p => ({ ...p, x: p.x - x, y: p.y - y, p: p.p?.map(([a, b]) => [a - x, b - y]) })) };
+  const bw = Math.min($('blockbox').clientWidth, 420, 420 * w / h);
+  drawQuilt($('block'), part, F, bg(), bw, st.scale, dpr(), w > 16 ? .25 : .16); $('block').style.width = bw + 'px';
+  $('block').setAttribute('aria-label', cap); $('blockcap').textContent = cap;
+
+  $('steps').replaceChildren(...s.steps.map(t => el('li', { textContent: t })));
+  $('sets').hidden = !s.sets;
+  if (s.sets) $('setlist').replaceChildren(el('h3', { textContent: s.sets }), el('div', { className: q.sets.length > 2 ? 'sets' : 'sets long' }, ...q.sets.map((a, i) => el('div', {}, ...(q.sets.length > 1 ? [el('span', { textContent: `Set ${i + 1}` })] : []), ...a.map(chip)))));
+  const own = stripsOf(F);
+  $('byfabric').hidden = !!s.sets;
+  if (!s.sets) $('fablist').replaceChildren(...F.map((_, i) => [i, groups(prints.filter(p => p.f === i))]).filter(([, g]) => g.length).map(([i, g]) => {
+    const c = own.filter(f => f === i).length;
+    return el('li', {}, chip(i), el('span', {}, el('b', { textContent: `${c} ${plural(c, 'strip', 'strips')}: ` }), g.map(cutName).join(', ')));
+  }));
 }
 
 function drawPhoto() {
@@ -151,7 +187,12 @@ $('save').onclick = async () => {
   try { await downloads.save({ filename, data }); $('msg').textContent = ''; }
   catch { $('msg').textContent = 'The picture was not saved. Please try again.'; }
 };
-if (!window.claude) $('save').hidden = false;
+// Printing (and "Save as PDF" in the print window) works on a regular website, not inside claude.ai
+if (!window.claude) document.querySelectorAll('#save,.print').forEach(b => { b.hidden = false; });
+document.querySelectorAll('.print').forEach(b => { b.onclick = () => print(); });
+let wasOpen = false;
+addEventListener('beforeprint', () => { wasOpen = $('byfabric').open; $('byfabric').open = true; document.title = `${$('name').textContent} quilt, QuiltFlow`; });
+addEventListener('afterprint', () => { $('byfabric').open = wasOpen; document.title = 'QuiltFlow'; });
 window.claude?.use?.('downloads').then(d => { downloads = d; $('save').hidden = !d; }).catch(() => {});
 
 let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW && F.length) { lastW = innerWidth; clearTimeout(st.t); st.t = setTimeout(() => { delete st.t; gallery(); show(); drawPhoto(); }, 200); } });

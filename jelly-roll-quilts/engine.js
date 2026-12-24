@@ -115,9 +115,9 @@ const DESIGNS = [
       c.forEach(f => rest.splice(rest.indexOf(f), 1));
       const light = cutter(rest.slice(-16), r), dark = cutter(rest.slice(0, 22), r), P = [], jobs = [];
       for (let by = 0; by < 6; by++) for (let bx = 0; bx < 4; bx++) {
-        // the light side is top left of the center; every other block is mirrored
+        // the light side is top left of the center; the blocks are turned so equal corners meet
         const fx = bx % 2, fy = by % 2;
-        const add = (x, y, w, h, kind) => { const q = R(bx * 10 + (fx ? 10 - x - w : x), by * 10 + (fy ? 10 - y - h : y), w, h, 0); P.push(q); jobs.push({ q, kind, b: by * 4 + bx }); };
+        const add = (x, y, w, h, kind) => { const [X, Y, A, B] = fx ? (fy ? [10 - x - w, 10 - y - h, w, h] : [10 - y - h, x, h, w]) : (fy ? [y, 10 - x - w, h, w] : [x, y, w, h]), q = R(bx * 10 + X, by * 10 + Y, A, B, 0); P.push(q); jobs.push({ q, kind, b: by * 4 + bx }); };
         add(4, 4, 2, 2, 'c');
         add(4, 2, 2, 2, 'l'); add(2, 2, 2, 4, 'l'); add(2, 6, 4, 2, 'd'); add(6, 2, 2, 6, 'd');
         add(2, 0, 6, 2, 'l'); add(0, 0, 2, 8, 'l'); add(0, 8, 8, 2, 'd'); add(8, 0, 2, 10, 'd');
@@ -164,7 +164,7 @@ const DESIGNS = [
           P.push(R((bx * 6 + x) * 2, (by * 6 + y) * 2, 2, 2, T[(u + v + 1) % 6][k]));
         }
       }
-      return { W: 36, H: 48, P };
+      return { W: 36, H: 48, P, sets: [0, 1, 2, 3, 4, 5].map(k => T.map(t => t[k])) };
     } },
   { id: 'rail', name: 'Rail Fence', level: 'Easy', note: 'Every other four-strip block is turned, which makes a zigzag.',
     make(S, F, r) {
@@ -173,19 +173,20 @@ const DESIGNS = [
         const X = (b % 5) * 8, Y = (b / 5 | 0) * 8, turn = (b % 5 + (b / 5 | 0)) % 2;
         for (let i = 0; i < 4; i++) P.push(turn ? R(X + i * 2, Y, 2, 8, T[i][k]) : R(X, Y + i * 2, 8, 2, T[i][k]));
       });
-      return { W: 40, H: 64, P };
+      return { W: 40, H: 64, P, sets: Array.from({ length: 10 }, (_, k) => T.map(t => t[k])) };
     } },
   { id: 'race', name: 'Jelly Roll Race', level: 'Very easy', note: 'The strips are sewn into one long ribbon, which is folded in half and sewn five times.',
     make(S, F, r) {
+      const order = spread(shuffle(S, r));
       let x = -18, rows = [[]];                        // the first 18" is cut off so the joins do not line up
-      spread(shuffle(S, r)).forEach(f => { rows[0].push({ a: Math.max(0, x), b: x + WOF, f }); x += WOF; });
+      order.forEach(f => { rows[0].push({ a: Math.max(0, x), b: x + WOF, f }); x += WOF; });
       let L = x;
       for (let k = 0; k < 5; k++) {
         const h = L / 2, a = rows.map(q => q.filter(s => s.a < h).map(s => ({ ...s, b: Math.min(s.b, h) })));
         const b = rows.map(q => q.filter(s => s.b > h).map(s => ({ f: s.f, a: L - s.b, b: L - Math.max(s.a, h) })));
         rows = [...a, ...b.reverse()]; L = h;
       }
-      return { W: L, H: 64, P: rows.flatMap((q, y) => q.map(s => R(s.a, y * 2, s.b - s.a, 2, s.f, false))) };
+      return { W: L, H: 64, sets: [order], P: rows.flatMap((q, y) => q.map(s => R(s.a, y * 2, s.b - s.a, 2, s.f, false))) };
     } },
   { id: 'ombre', name: 'Ombre Squares', level: 'Medium', note: 'All 640 squares are sorted by color from corner to corner.',
     make(S, F, r) {
@@ -221,7 +222,7 @@ const DESIGNS = [
       }
       const seen = {};
       jobs.sort((a, b) => b.w - a.w).forEach(j => { const u = seen[j.i] ||= []; j.q.f = take(j.w + .5, u); u.push(j.q.f); P.push(j.q); });
-      return { W: 62, H: 74, P, bgArea: 30 * (100 - 58) + 62 * 74 - 3000 };
+      return { W: 62, H: 74, P };
     } },
   { id: 'friend', name: 'Friendship Stars', level: 'Medium', bg: true, note: 'Small stars with a spin, three from every strip.',
     make(S, F, r, bg) {
@@ -259,13 +260,13 @@ const DESIGNS = [
     } },
   { id: 'weave', name: 'Basket Weave', level: 'Easy', note: 'Light blocks lie across, dark blocks stand up, like a woven basket.',
     make(S, F, r) {
-      const s = byL(S, F), sets = a => { a = shuffle(a, r); return shuffle(Array.from({ length: 36 }, (_, i) => a.slice(i % 6 * 3, i % 6 * 3 + 3)), r); };
-      const dark = sets(s.slice(0, 18)), light = sets(s.slice(-18)), P = [];
+      const s = byL(S, F), cut = a => { a = shuffle(a, r); return [0, 1, 2, 3, 4, 5].map(i => a.slice(i * 3, i * 3 + 3)); }, six = a => shuffle(a.flatMap(t => Array(6).fill(t)), r);
+      const D = cut(s.slice(0, 18)), E = cut(s.slice(-18)), dark = six(D), light = six(E), P = [];
       for (let b = 0; b < 72; b++) {
         const x = b % 8, y = b / 8 | 0, up = (x + y) % 2, set = (up ? dark : light).pop();
         set.forEach((f, i) => P.push(up ? R(x * 6 + i * 2, y * 6, 2, 6, f) : R(x * 6, y * 6 + i * 2, 6, 2, f)));
       }
-      return { W: 48, H: 54, P };
+      return { W: 48, H: 54, P, sets: [...D, ...E] };
     } },
   { id: 'pin', name: 'Pinwheels', level: 'Medium', bg: true, note: 'Four half-square triangles make each little pinwheel.',
     make(S, F, r, bg) {
@@ -300,13 +301,13 @@ const DESIGNS = [
         add(0, 2, 8, [[0, 2], [8, 2], [8, 4], [0, 4]], 2); add(0, 4, 8, [[0, 4], [8, 4], [6, 6], [2, 6]], 3); add(2, 6, 4, [[2, 6], [6, 6], [4, 8]], 4);
       }
       jobs.sort((a, b) => b.w - a.w).forEach(j => { const u = seen[j.i] ||= []; j.q.f = take(j.w + .5, u); u.push(j.q.f); P.push(j.q); });
-      return { W: 52, H: 72, P, bgArea: 52 * 72 - 35 * 46 };
+      return { W: 52, H: 72, P };
     } },
   { id: 'waves', name: 'Bargello Waves', level: 'Hard', note: 'Two color-sorted strip sets are cut into rows and shifted to make waves.',
     make(S, F, r) {
       const o = colorOrder(S, F), sets = [0, 1].map(k => o.filter((_, i) => i % 2 === k)), P = [], turn = r() * 20 | 0;
       for (let y = 0; y < 32; y++) { const d = Math.round(4 * Math.sin(y / 32 * 4 * Math.PI)) + turn; for (let x = 0; x < 20; x++) P.push(R(x * 2, y * 2, 2, 2, sets[y % 2][(x + d + 40) % 20])); }
-      return { W: 40, H: 64, P };
+      return { W: 40, H: 64, P, sets };
     } },
   { id: 'check', name: 'Checkerboard', level: 'Easy', note: 'Light and dark squares take turns. Simple and scrappy.',
     make(S, F, r) {
@@ -349,7 +350,7 @@ const DESIGNS = [
       };
       log(x, y, 2, false);
       while (w < N) { log(x, y - 2, w, false); y -= 2; h += 2; log(x + w, y, h, true); w += 2; log(x, y + h, w, false, true); h += 2; log(x - 2, y, h, true, true); x -= 2; w += 2; }
-      return { W: N, H: N, P };
+      return { W: N, H: N, P, sets: [o.slice(0, i + 1)] };
     } },
 ];
 
@@ -391,10 +392,7 @@ const bestBack = F => BACKS.map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 
 function build(id, F, seed, bgHex) {
   const D = DESIGNS.find(d => d.id === id), q = D.make(stripsOf(F), F, rng(seed * 7919 + DESIGNS.indexOf(D)), hexLab(bgHex)), r = rng(seed + 5);
   q.P.forEach(p => { p.u = r(); p.t = r(); });
-  if (D.bg) {
-    const area = q.bgArea || q.P.filter(p => p.f < 0).reduce((s, p) => s + (p.w + .5) * (p.h + .5), 0);
-    q.back = Math.ceil(area * (q.bgArea ? 1.35 : 1.1) / 42 / 36 * 4) / 4;   // yards of 42" wide fabric
-  }
+  if (D.bg) q.back = yardage(bgCuts(id, q));   // yards of 42" wide fabric
   return q;
 }
 
@@ -437,18 +435,20 @@ function rate(F, bgHex) {
 }
 
 // ---------- drawing ----------
-function drawQuilt(cv, q, F, bgHex, cssW, scaleIn, dpr) {
-  const e = .5, k = cssW * dpr / (q.W + 2 * e);
+// gap > 0 draws a block diagram: no binding, pieces pulled apart by that many inches
+function drawQuilt(cv, q, F, bgHex, cssW, scaleIn, dpr, gap = 0) {
+  const e = gap ? 0 : .5, k = cssW * dpr / (q.W + 2 * e);
   cv.width = Math.round((q.W + 2 * e) * k); cv.height = Math.round((q.H + 2 * e) * k);
   const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high';
   const used = new Set(q.P.map(p => p.f)), bindF = F.map((f, i) => i).filter(i => used.has(i)).sort((a, b) => (F[a].L - F[a].C * .4) - (F[b].L - F[b].C * .4))[0];
   c.fillStyle = `rgb(${F[bindF].rgb.map(Math.round)})`; c.fillRect(0, 0, cv.width, cv.height);
   c.translate(e * k, e * k);
-  c.fillStyle = bgHex; c.fillRect(0, 0, q.W * k, q.H * k);
+  c.fillStyle = gap ? '#fff' : bgHex; c.fillRect(0, 0, q.W * k, q.H * k);
   const ppi = median(F.map(f => Math.min(f.w, f.h))) / scaleIn, z = k / ppi;   // photo pixels -> screen
   const pat = F.map((f, i) => used.has(i) ? c.createPattern(f.tile, 'repeat') : null);
   c.lineWidth = Math.max(.5, k * .05);
   for (const p of q.P) {
+    if (gap) { const a = p.x + p.w / 2, b = p.y + p.h / 2; c.setTransform(1 - gap / p.w, 0, 0, 1 - gap / p.h, a * k * gap / p.w, b * k * gap / p.h); }
     const X = p.x * k, Y = p.y * k, W = p.w * k, H = p.h * k;
     if (p.f < 0) c.fillStyle = bgHex; else {
       const f = F[p.f], along = (p.v ? H : W) / z, across = (p.v ? W : H) / z;
