@@ -31,7 +31,7 @@ async function openPhoto(src, own) {
 function refresh() {
   all = makeFabrics(photo, st.frames);
   $('count').textContent = `${all.length} ${plural(all.length, 'ткань', 'ткани', 'тканей')}`;
-  const s = $('status'); s.textContent = guessed ? 'Не вижу границ между тканями, поэтому поделил фото на сетку. ' : `${st.src ? 'На фото' : 'Пример Christmas Stitched:'} ${all.length} ${plural(all.length, 'ткань', 'ткани', 'тканей')}. `;
+  const s = $('status'); s.textContent = guessed ? 'Не вижу границ между тканями, поэтому поделил фото на сетку. ' : `${st.src ? 'На фото' : `${SAMPLE_NAME}:`} ${all.length} ${plural(all.length, 'ткань', 'ткани', 'тканей')}. `;
   const a = document.createElement('a'); a.href = '#fabrics'; a.textContent = guessed ? 'Поправить рамки' : 'Проверить'; s.append(a);
   $('undo').disabled = !undo.length;
   drawPhoto(); palette(); recolor();

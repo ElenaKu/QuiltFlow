@@ -1,0 +1,33 @@
+# Публикует папку jelly-roll-quilts на GitHub Pages после каждого изменения в main:
+# https://elenaku.github.io/QuiltFlow/
+# Один раз включить: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event.repository.has_pages   # пока Pages не включены, запуск пропускается
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: jelly-roll-quilts
+      - id: deployment
+        uses: actions/deploy-pages@v4
