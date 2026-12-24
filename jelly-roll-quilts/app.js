@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id);
-const st = { frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, auto: true, src: null };
+const st = { frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in' };
 let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false;
 
 const store = { get() { try { return JSON.parse(localStorage.getItem('quiltflow')); } catch { return null; } }, set() { try { localStorage.setItem('quiltflow', JSON.stringify(st)); } catch { /* storage is full or blocked */ } } };
@@ -50,8 +50,6 @@ function palette() {
   }));
   $('used').textContent = F.length === all.length ? `Using all ${all.length} ${plural(all.length, 'fabric', 'fabrics')}` : `Using ${F.length} of ${all.length} fabrics`;
   $('all').hidden = F.length === all.length;
-  const n = lacking();
-  $('lack').textContent = n ? `Without the fabrics you left out, the roll is ${n} ${plural(n, 'strip', 'strips')} short. The remaining fabrics are repeated here instead, so you would need to buy extra.` : '';
 }
 const lacking = () => all.length ? stripsOf(all).filter(i => st.frames[i].off).length : 0;   // strips of the roll that were left out
 function toggle(i) {
@@ -65,35 +63,82 @@ function recolor() {
   document.querySelector('.show').hidden = $('variants').hidden = !ok;
   store.set(); if (!ok) return;
   ranks = rate(F, bg());
-  if (!st.id) st.id = ranks[0].id;
+  if (!st.id || !fit(DESIGNS.find(d => d.id === st.id), st.want)) st.id = ranks.find(r => fit(DESIGNS.find(d => d.id === r.id), st.want)).id;
+  sizeForm();
   gallery(); show();
 }
 
 const FILTERS = [['All', () => true], ['Easy to sew', d => /easy/i.test(d.level)], ['Jelly roll only', d => !d.bg], ['With background', d => d.bg]];
 let filter = 0;
 function gallery() {
-  const list = ranks.map((r, i) => ({ r, i, d: DESIGNS.find(x => x.id === r.id) })).filter(({ d }) => FILTERS[filter][1](d));
-  $('filters').replaceChildren(...FILTERS.map(([n, f], k) => { const b = document.createElement('button'); b.textContent = `${n} (${DESIGNS.filter(f).length})`; b.setAttribute('aria-pressed', k === filter); b.onclick = () => { filter = k; gallery(); show(); $('filters').children[k].focus(); }; return b; }));
+  const fits = d => !!fit(d, st.want), list = ranks.map(r => ({ r, d: DESIGNS.find(x => x.id === r.id) })).filter(({ d }) => fits(d)).map((o, i) => ({ ...o, i })).filter(({ d }) => FILTERS[filter][1](d)), out = DESIGNS.filter(d => !fits(d)).length;
+  $('many').textContent = `${pl(DESIGNS.length - out, 'quilt')} ${st.want ? 'in this size' : 'from these fabrics'}`;
+  $('toosmall').textContent = out ? `${pl(out, 'pattern')} ${out === 1 ? 'needs' : 'need'} more room than this size gives.` : '';
+  $('filters').replaceChildren(...FILTERS.map(([n, f], k) => { const b = document.createElement('button'); b.textContent = `${n} (${DESIGNS.filter(d => f(d) && fits(d)).length})`; b.setAttribute('aria-pressed', k === filter); b.onclick = () => { filter = k; gallery(); show(); $('filters').children[k].focus(); }; return b; }));
   $('grid').replaceChildren(...list.map(({ r, i, d }) => {
     const b = document.createElement('button'); b.dataset.id = r.id;
     b.innerHTML = `<span class="pic"><canvas></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Also good.' : 'Best choice.'}</i> ` : ''}${r.why}</small>`;
-    const q = build(r.id, F, st.seed, bg()), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
+    const q = build(r.id, F, st.seed, bg(), st.want), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
     drawQuilt(c, q, F, bg(), w, st.scale, dpr()); c.style.width = w + 'px';
     b.onclick = () => { st.id = r.id; show(); store.set(); document.querySelector('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
     return b;
   }));
 }
 
+const sizeText = q => `${inch(Math.round(q.W * 2) / 2)} × ${inch(Math.round(q.H * 2) / 2)} in (${cm(q.W)} × ${cm(q.H)} cm)`;
+// Strips the quilt really uses; a small project needs only a part of one roll
+const stripsUsed = q => Math.max(q.sets ? q.sets.flat().length : 0, Math.ceil(q.P.filter(p => p.f >= 0).reduce((s, p) => s + long(p), 0) / 36));
+const small = q => q.rolls === 1 && stripsUsed(q) <= 26;
+const extras = q => small(q) && stripsUsed(q) <= ROLL - lacking() ? 0 : lacking() * q.rolls;
+function rollText(q) {
+  const n = extras(q);
+  return small(q) ? `About ${pl(stripsUsed(q), 'strip')}` : `${pl(q.rolls, 'roll')}${n ? ` + ${pl(n, 'extra strip')}` : ''}`;
+}
+function fitNote(q) {
+  if (!st.want) return '';
+  const off = [st.want[0] - q.W, st.want[1] - q.H], t = [];
+  if (q.border) t.push(`A plain border${q.border.bx && q.border.by ? '' : q.border.bx ? ' on the sides' : ' on the top and bottom'} brings the pattern up to your size.`);
+  if (off.some(v => v > .4)) t.push(`This is the closest this pattern gets to ${inch(st.want[0])} × ${inch(st.want[1])} in.`);
+  if (st.unit === 'cm') t.push('Sizes are rounded to whole inches.');
+  return t.join(' ');
+}
+
+// ---------- size ----------
+const PRESETS = [['Pattern size', null], ['Table runner', [14, 48]], ['Placemat', [18, 14]], ['Wall hanging', [24, 30]], ['Baby quilt', [36, 48]], ['Throw', [54, 70]], ['Twin bed', [68, 88]], ['Queen bed', [90, 96]]];
+const factor = () => st.unit === 'cm' ? 2.54 : 1;
+function sizeForm() {
+  const k = PRESETS.findIndex(([, s]) => String(s) === String(st.want));
+  $('preset').replaceChildren(...PRESETS.map(([n, s], i) => new Option(s ? `${n}, ${s.map(v => Math.round(v * factor())).join(' × ')} ${st.unit}` : n, i)), new Option('My own size', 'own'));
+  $('preset').value = k < 0 ? 'own' : k; $('unit').value = st.unit;
+  $('wide').value = st.want ? Math.round(st.want[0] * factor()) : ''; $('high').value = st.want ? Math.round(st.want[1] * factor()) : '';
+}
+function setSize(want) {
+  if (want && !DESIGNS.some(d => fit(d, want))) { $('sizemsg').textContent = 'That is too small for these patterns.'; return; }
+  $('sizemsg').textContent = ''; st.want = want; sizeForm(); recolor();
+}
+function ownSize() {
+  const v = ['wide', 'high'].map(i => parseFloat($(i).value) / factor());
+  if (v.some(x => !(x > 0))) return;
+  if (v.some(x => x > 120.5)) { $('sizemsg').textContent = `The largest side can be ${Math.round(120 * factor())} ${st.unit}.`; return; }
+  setSize(v.map(x => Math.max(1, Math.round(x))));
+}
+$('preset').onchange = e => { if (e.target.value === 'own') $('wide').focus(); else setSize(PRESETS[e.target.value][1]); };
+$('wide').onchange = $('high').onchange = ownSize;
+$('turn').onclick = () => { if (st.want) setSize([st.want[1], st.want[0]]); };
+$('unit').onchange = e => { st.unit = e.target.value; setSize(st.want); };
+
 function show() {
-  const d = DESIGNS.find(x => x.id === st.id), i = ranks.findIndex(r => r.id === st.id), q = build(st.id, F, st.seed, bg());
+  const d = DESIGNS.find(x => x.id === st.id), ok = ranks.filter(r => fit(DESIGNS.find(x => x.id === r.id), st.want)), i = ok.findIndex(r => r.id === st.id), q = build(st.id, F, st.seed, bg(), st.want);
   const box = document.querySelector('.wall').clientWidth, w = Math.min(box, 820 * q.W / q.H);
   drawQuilt($('big'), q, F, bg(), w, st.scale, dpr()); $('big').style.width = w + 'px';
   $('big').setAttribute('aria-label', `${d.name} quilt made from your fabrics`);
-  $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of ${DESIGNS.length}`;
-  $('name').textContent = d.name; $('why').textContent = ranks[i].why; $('note').textContent = d.note;
-  $('facts').innerHTML = [['Finished size', `${Math.round(q.W)} × ${Math.round(q.H)} in (${cm(q.W)} × ${cm(q.H)} cm)`], ['Difficulty', d.level], ['Strips', lacking() ? `One roll + ${lacking()} extra` : 'One jelly roll'], ['Background fabric', d.bg ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
-  $('bgbox').hidden = !d.bg; $('back').disabled = !st.seeds.length;
+  $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of ${ok.length}`;
+  $('name').textContent = d.name; $('why').textContent = ok[i].why; $('note').textContent = d.note;
+  $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], ['Jelly roll', rollText(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('bgbox').hidden = !q.back; $('fitnote').textContent = fitNote(q); $('back').disabled = !st.seeds.length;
   $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
+  const n = extras(q);
+  $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${n} ${plural(n, 'strip', 'strips')} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
   instructions(d, q);
   document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));
 }
@@ -102,30 +147,33 @@ function show() {
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const chip = i => { const f = F[i], c = el('canvas', { width: f.w, height: f.h }); c.getContext('2d').drawImage(f.tile, 0, 0); return c; };
 function instructions(d, q) {
-  const s = SEW[d.id], need = supplies(q), bgc = d.bg ? bgCuts(d.id, q) : [], prints = q.P.filter(p => p.f >= 0), n = lacking();
+  const s = SEW[d.id], text = sewSteps(d.id, q, !!st.want), need = supplies(q), bgc = q.back ? bgCuts(q) : [], prints = q.P.filter(p => p.f >= 0), n = extras(q);
   $('sewname').textContent = `How to sew ${d.name}`;
   $('need').replaceChildren(...[
-    ['Jelly roll', `1 roll, 40 strips 2½ × 42 in${n ? `, plus ${n} extra ${plural(n, 'strip', 'strips')}` : ''}`],
-    ...(d.bg ? [['Background', `${yards(q.back)} yd`]] : []),
+    ['Jelly roll', `${small(q) ? `About ${pl(stripsUsed(q), 'strip')}` : `${pl(q.rolls, 'roll')} of 40 strips`}, 2½ × 42 in${n ? `, plus ${n} extra ${plural(n, 'strip', 'strips')}` : ''}`],
+    ...(q.back ? [[d.bg ? 'Background' : 'Border', `${yards(q.back)} yd`]] : []),
     ['Binding', `${yards(need.bindYd)} yd, ${need.bind} strips 2½ in wide`],
     ['Backing', `${yards(need.back)} yd of 42 in wide fabric`],
     ['Batting', `${need.batting[0]} × ${need.batting[1]} in`]].map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b }))));
 
   const line = c => el('li', {}, `${cutName(c)}${c[1] > WOF ? ', join strips to get this length' : ''}`);
-  const setCut = { trip: '12 slices 2½ in wide from each of the 6 tubes', rail: '4 blocks 8½ in wide from each of the 10 strip sets', weave: '6 blocks 6½ in wide from each of the 12 strip sets', waves: '16 slices 2½ in wide from each of the 2 tubes' }[d.id];
-  const fromRoll = s.cuts ? s.cuts.map(([a, b]) => el('li', {}, el('b', { textContent: a + '. ' }), b)) : setCut ? [el('li', { textContent: 'Sew whole strips into sets first, then cut:' }), el('li', { textContent: setCut })] : groups(prints).map(line);
-  $('cutlist').replaceChildren(el('div', {}, el('h4', { textContent: 'From the jelly roll' }), el('ul', {}, ...fromRoll)), ...(d.bg ? [el('div', {}, el('h4', { textContent: 'From the background fabric' }), el('ul', {}, ...bgc.map(line)))] : []));
+  const fromRoll = text.cuts ? text.cuts.map(t => el('li', { textContent: t })) : text.setCut ? ['Sew whole strips into sets first, then cut:', text.setCut].map(t => el('li', { textContent: t })) : groups(prints).map(line);
+  $('cutlist').replaceChildren(el('div', {}, el('h4', { textContent: 'From the jelly roll' }), el('ul', {}, ...fromRoll)), ...(q.back ? [el('div', {}, el('h4', { textContent: d.bg ? 'From the background fabric' : 'From the border fabric' }), el('ul', {}, ...bgc.map(line)))] : []));
 
   // block diagram: the same pieces, pulled apart
-  const [x, y, w, h, cap] = s.block, part = { W: w, H: h, P: q.P.filter(p => p.x < x + w && p.y < y + h && p.x + p.w > x && p.y + p.h > y).map(p => ({ ...p, x: p.x - x, y: p.y - y, p: p.p?.map(([a, b]) => [a - x, b - y]) })) };
+  let [x, y, w, h, cap] = s.block || [q.inner[0] / 2 - 7, q.inner[1] / 2 - 7, 14, 14, 'The center of the quilt'];
+  if (x < 0) { w += 2 * x; x = 0; } if (y < 0) { h += 2 * y; y = 0; }
+  if (x + w > q.inner[0] || y + h > q.inner[1]) { w = Math.min(w, q.inner[0] - x); h = Math.min(h, q.inner[1] - y); if (!/^One/.test(cap)) cap = 'A part of the quilt, up close'; }
+  x += q.off[0]; y += q.off[1];
+  const part = { W: w, H: h, P: q.P.filter(p => p.x < x + w && p.y < y + h && p.x + p.w > x && p.y + p.h > y).map(p => ({ ...p, x: p.x - x, y: p.y - y, p: p.p?.map(([a, b]) => [a - x, b - y]) })) };
   const bw = Math.min($('blockbox').clientWidth, 420, 420 * w / h);
   drawQuilt($('block'), part, F, bg(), bw, st.scale, dpr(), w > 16 ? .25 : .16); $('block').style.width = bw + 'px';
   $('block').setAttribute('aria-label', cap); $('blockcap').textContent = cap;
 
-  $('steps').replaceChildren(...s.steps.map(t => el('li', { textContent: t })));
+  $('steps').replaceChildren(...text.steps.map(t => el('li', { textContent: t })));
   $('sets').hidden = !s.sets;
   if (s.sets) $('setlist').replaceChildren(el('h3', { textContent: s.sets }), el('div', { className: q.sets.length > 2 ? 'sets' : 'sets long' }, ...q.sets.map((a, i) => el('div', {}, ...(q.sets.length > 1 ? [el('span', { textContent: `Set ${i + 1}` })] : []), ...a.map(chip)))));
-  const own = stripsOf(F);
+  const own = stripsOf(F, q.rolls);
   $('byfabric').hidden = !!s.sets;
   if (!s.sets) $('fablist').replaceChildren(...F.map((_, i) => [i, groups(prints.filter(p => p.f === i))]).filter(([, g]) => g.length).map(([i, g]) => {
     const c = own.filter(f => f === i).length;
@@ -178,7 +226,7 @@ addEventListener('drop', e => { e.preventDefault(); document.body.classList.remo
 
 $('save').onclick = async () => {
   const d = DESIGNS.find(x => x.id === st.id), c = document.createElement('canvas');
-  drawQuilt(c, build(st.id, F, st.seed, bg()), F, bg(), 1600, st.scale, 1);
+  drawQuilt(c, build(st.id, F, st.seed, bg(), st.want), F, bg(), 1600, st.scale, 1);
   const filename = `quilt-${d.id}.jpg`, data = await new Promise(r => c.toBlob(r, 'image/jpeg', .92));
   if (!downloads) {   // a regular website, outside claude.ai
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(data), download: filename });

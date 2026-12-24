@@ -1,6 +1,6 @@
 # QuiltFlow: jelly roll quilt previews
 
-Upload a photo of the fabrics in a jelly roll. The site finds each fabric, draws 21 quilts made from them and suggests which one looks best. Click a fabric to leave it out.
+Upload a photo of the fabrics in a jelly roll. The site finds each fabric, draws 21 quilts made from them and suggests which one looks best. Click a fabric to leave it out. Set a finished size, such as a table runner, and every pattern, cutting list and yardage adapts to it.
 
 Site: https://elenaku.github.io/QuiltFlow/ (updates after every push to `main`)
 
@@ -20,4 +20,4 @@ Open `index.html` in a browser, or run `npx serve .`
 
 ## Add a layout
 
-Add an object to `DESIGNS` with `id`, `name`, `level`, `note` and a `make` function that returns the quilt size in inches and the list of pieces. Then add a score with the same `id` in `rate` and instructions in `SEW`.
+Add an object to `DESIGNS` with `id`, `name`, `level`, `note`, `unit`, `base`, `std` and a `make` function that takes the number of repeats across and down and returns the list of pieces. Then add a score with the same `id` in `rate` and instructions in `SEW`.
