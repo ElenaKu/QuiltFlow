@@ -51,7 +51,7 @@ function packFirst(lengths) {    // longest pieces first, each on the first stri
   const strips = [];
   [...lengths].sort((a, b) => b - a).forEach(len => {
     let s = strips.find(s => s.left >= len - .001);
-    if (!s) strips.push(s = { cuts: [], left: WOF });
+    if (!s) strips.push(s = { cuts: [], left: STOCK.row });
     s.cuts.push(len); s.left -= len;
   });
   return strips;
@@ -62,26 +62,26 @@ function packFull(lengths) {     // each strip starts with the longest piece lef
   for (let rest = lengths.length; rest;) {
     let best = [], full = -1;
     const fill = (i, left, cuts) => {
-      if (WOF - left > full) { full = WOF - left; best = cuts; }
-      for (; i < sizes.length && full < WOF - .001; i++) for (let n = Math.min(count.get(sizes[i]), Math.floor((left + .001) / sizes[i])); n > 0; n--) fill(i + 1, left - n * sizes[i], [...cuts, ...Array(n).fill(sizes[i])]);
+      if (STOCK.row - left > full) { full = STOCK.row - left; best = cuts; }
+      for (; i < sizes.length && full < STOCK.row - .001; i++) for (let n = Math.min(count.get(sizes[i]), Math.floor((left + .001) / sizes[i])); n > 0; n--) fill(i + 1, left - n * sizes[i], [...cuts, ...Array(n).fill(sizes[i])]);
     };
     const first = sizes.find(l => count.get(l)); count.set(first, count.get(first) - 1);
-    fill(0, WOF - first, [first]);
+    fill(0, STOCK.row - first, [first]);
     best.slice(1).forEach(l => count.set(l, count.get(l) - 1));
-    strips.push({ cuts: best, left: WOF - full }); rest -= best.length;
+    strips.push({ cuts: best, left: STOCK.row - full }); rest -= best.length;
   }
   return strips;
 }
-// The one source for every strip count on the page. strips: each strip that gets cut, by: strips per fabric,
-// min: strips needed when the prints may be mixed freely. Strip sets and ribbons take whole strips.
+// The one source for every count on the page. strips: each piece of fabric that gets cut, with its 2½ in rows; by: pieces per fabric,
+// min: pieces needed when the prints may be mixed freely. Strip sets and ribbons take whole strips.
 function stripPlan(q) {
   let strips, min;
-  if (q.sets) { strips = q.sets.flat().map(f => ({ f, cuts: [], left: 0 })); min = strips.length; }
+  if (q.sets) { strips = q.sets.flat().map(f => ({ f, rows: [] })); min = strips.length; }
   else {
-    const prints = q.P.filter(p => p.f >= 0), lengths = new Map();
+    const prints = q.P.filter(p => p.f >= 0), lengths = new Map(), n = STOCK.rows;
     prints.forEach(p => lengths.has(p.f) ? lengths.get(p.f).push(long(p)) : lengths.set(p.f, [long(p)]));
-    strips = [...lengths].sort((a, b) => a[0] - b[0]).flatMap(([f, l]) => pack(l).map(s => ({ f, ...s })));
-    min = Math.min(strips.length, pack(prints.map(long)).length);
+    strips = [...lengths].sort((a, b) => a[0] - b[0]).flatMap(([f, l]) => { const rows = pack(l); return Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => ({ f, rows: rows.slice(i * n, i * n + n) })); });
+    min = Math.min(strips.length, Math.ceil(pack(prints.map(long)).length / n));
   }
   const by = new Map(); strips.forEach(s => by.set(s.f, (by.get(s.f) || 0) + 1));
   return { strips, by, used: strips.length, min };
@@ -89,16 +89,27 @@ function stripPlan(q) {
 const quarter = v => Math.ceil(v * 4 - .001) / 4;
 function yardage(cuts) {   // whole strips across 42" of fabric; pieces longer than that are joined
   let len = 0;
-  for (const [w, h, n] of cuts) len += w * (h <= WOF ? Math.ceil(n / Math.floor(WOF / h)) : Math.ceil(n * (h + 1) / WOF));
+  for (const [w, h, n] of cuts) len += w * (h <= BOLT ? Math.ceil(n / Math.floor(BOLT / h)) : Math.ceil(n * (h + 1) / BOLT));
   return quarter(len / 36 + .1);
 }
 function supplies(q) {
-  const extra = Math.min(q.W, q.H) < 24 ? 4 : 8, bind = Math.ceil((2 * (q.W + q.H) + 12) / WOF), a = q.W + extra, b = q.H + extra;
-  return { bind, bindYd: quarter(bind * 2.5 / 36), batting: [Math.ceil(a), Math.ceil(b)], back: quarter(Math.min(Math.ceil(a / WOF) * b, Math.ceil(b / WOF) * a) / 36) };
+  const extra = Math.min(q.W, q.H) < 24 ? 4 : 8, bind = Math.ceil((2 * (q.W + q.H) + 12) / BOLT), a = q.W + extra, b = q.H + extra;
+  return { bind, bindYd: quarter(bind * 2.5 / 36), batting: [Math.ceil(a), Math.ceil(b)], back: quarter(Math.min(Math.ceil(a / BOLT) * b, Math.ceil(b / BOLT) * a) / 36) };
 }
 function sewSteps(id, q, custom) {
   const [nx, ny] = q.n, v = { nx, ny, n: nx * ny, W: q.inner[0], H: q.inner[1], custom, per: q.per, dark: q.dark, sets: q.sets?.length, strips: q.sets?.[0].length, q }, s = SEW[id];
   const steps = s.steps(v), b = q.border, plain = design(id).bg ? 'background' : 'border';
   if (b) steps.push(`Border: ${[b.bx && `sew ${inch(b.bx + .5)} in wide ${plain} strips to the left and right`, b.by && `sew ${inch(b.by + .5)} in wide ${plain} strips to the top and bottom`].filter(Boolean).join(', then ')}. This brings the top to ${inch(q.W)} × ${inch(q.H)} in finished.`);
-  return { steps, cuts: s.cuts?.(v), setCut: s.setCut?.(v) };
+  if (STOCK.rows > 1) steps.unshift(`Cut every ${STOCK.unit} you use into 2½ in wide strips, ${STOCK.rows} from each. Cut the pieces for the quilt from these strips.`);
+  return { steps: steps.map(pressing), cuts: s.cuts?.(v), setCut: s.setCut?.(v) };
 }
+
+// Adds where to press when a step sews something and neither it nor the next step says so
+function pressing(step, i, all) {
+  if (/press|before you sew|^Cut |the fold/i.test(step) || !/\b(sew|join|add)\b/i.test(step) || /^Press|^Every row should/.test(all[i + 1] || '')) return step;
+  const where = /^Border/.test(step) ? 'toward the border' : /between them and at both ends|Add the 2½ in background strips/.test(step) ? 'toward the background strips'
+    : /in logs? (to|in)|\bring\b|longer pieces|one round/.test(step) ? 'away from the center' : /background/.test(step) ? 'toward the print fabric' : null;
+  return `${step} Press ${where || (/rows|join them|join the/i.test(step) ? 'the long seams in one direction' : 'the seams to one side')}.`;
+}
+// How strip sets are cut: [slice width, slices from one set]
+const SLICES = { rail: [8.5, 4], trip: [2.5, 12], weave: [6.5, 6], waves: [2.5, 16], rail2: [4.5, 9], rail3: [6.5, 6], rail5: [10.5, 3], railwheel: [6.5, 6], railin: [8.5, 4] };

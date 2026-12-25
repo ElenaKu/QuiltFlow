@@ -1,10 +1,10 @@
 # QuiltFlow: jelly roll quilt previews
 
-Upload a photo of the fabrics in a jelly roll. The site finds each fabric, draws 151 quilts made from them and suggests which one looks best. Click a fabric to leave it out. Set a finished size, such as a table runner, and every pattern, cutting list and yardage adapts to it.
+Upload a photo of the fabrics in a Jelly Roll, Charm Pack, Layer Cake or Fat Quarter bundle. The site finds each fabric, draws the quilts that can be made from them (151 for a Jelly Roll) and suggests which one looks best. Click a fabric to leave it out. Set a finished size, such as a table runner, and every pattern, cutting list and yardage adapts to it.
 
 Site: https://elenaku.github.io/QuiltFlow/ (updates after every push to `main`, once the tests pass)
 
-Everything runs in the browser. There is no server, build step or API key, and photos are not uploaded anywhere.
+Everything runs in the browser. There is no server or API key, and photos are not uploaded anywhere.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ Open `index.html` in a browser, or run `npx serve .`
 
 ## Tests
 
-`node --test tests/*.test.js` in the repository root builds every pattern in many sizes and checks geometry, strip counts and instructions. It takes about a minute and needs no packages.
+`node --test tests/*.test.js` in the repository root builds every pattern in many sizes and checks geometry, cutting plans and instructions for all four kinds of fabric. It takes about a minute and needs no packages.
 
 ## Files
 
@@ -20,8 +20,11 @@ Open `index.html` in a browser, or run `npx serve .`
 - `engine.js`: fabric detection, quilt layouts (`DESIGNS`), rating (`rate`) and drawing
 - `families.js`: most of the collection, drawn with characters or placed by a formula, with instructions made from the drawing
 - `sew.js`: sewing instructions (`SEW`), cutting lists and yardage
+- `guide.js`: cutting diagrams, the numbered map of the quilt and the small pictures for the steps
 - `ideas.js`: quilted look, picture to share, favorites kept in the browser
 - `app.js`: interface
+- `calculator.js`: fabric amounts for the calculator page
+- `../tools/pages.js`: builds the published site in `_site`: the app, one page for each kind of fabric, the calculator and the sitemap. The workflow runs it before publishing
 - `sample.js`: the drawn sample shown on the first visit
 
 ## Add a layout

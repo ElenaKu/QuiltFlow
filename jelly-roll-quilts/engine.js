@@ -1,6 +1,19 @@
 // Finds fabrics in a photo, lays out quilts and rates them. No DOM except canvases for fabric tiles.
-const WOF = 41;            // inches used from every 42 in strip; the last one is for trimming the ends
-const ROLL = 40;           // strips in a roll
+const BOLT = 41;           // inches used across background fabric
+
+// What the fabrics are cut from. Everything is sewn from 2½ in wide strips, so other precuts are cut into such strips first.
+// row: usable strip length, rows: strips from one piece, count: pieces in a pack (null: one of every fabric in the photo)
+const STOCKS = {
+  jelly: { name: 'Jelly Roll', row: 41, rows: 1, count: 40, unit: 'strip', pack: 'roll', size: '2½ × 42 in' },
+  charm: { name: 'Charm Pack', row: 5, rows: 2, count: 42, unit: 'square', pack: 'pack', size: '5 × 5 in' },
+  cake: { name: 'Layer Cake', row: 10, rows: 4, count: 42, unit: 'square', pack: 'pack', size: '10 × 10 in' },
+  fat: { name: 'Fat Quarters', row: 21, rows: 7, count: null, unit: 'fat quarter', pack: 'bundle', size: '18 × 22 in' },
+};
+let STOCK = STOCKS.jelly, WOF = 41, ROLL = 40;   // WOF: inches of 2½ in strip in one piece, ROLL: pieces in a pack
+function setStock(id, fabrics = 40) { STOCK = STOCKS[id] || STOCKS.jelly; WOF = STOCK.row * STOCK.rows; ROLL = STOCK.count || Math.max(1, fabrics); }
+// Inches a cut takes from a piece of fabric, with the share of the strip end that is lost
+const cost = len => STOCK.rows === 1 ? len : STOCK.row / Math.floor((STOCK.row + .001) / len);
+const per = (...lens) => Math.floor(WOF / lens.reduce((s, l) => s + cost(l), 0) + .001);   // how many times such a group of cuts fits
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] || 0; };
@@ -106,7 +119,7 @@ function cutter(strips, r) {
 }
 // n equal pieces, at most `per` from one strip, spread over as many strips as possible
 function bag(strips, n, per, r) {
-  if (n > strips.length * per) shortage = true;
+  if (per < 1 || n > strips.length * per) shortage = true;
   const s = shuffle(strips, r); return shuffle(Array.from({ length: n }, (_, i) => s[i % s.length]), r);
 }
 const some = (S, n, r) => { if (n > S.length) shortage = true; return shuffle(S, r).slice(0, n); };
@@ -123,7 +136,7 @@ const contrasty = (S, F, bg, part = .9) => [...S].sort((a, b) => dE(F[b], bg) - 
 // Longest pieces are cut first; pieces of one block get different fabrics
 function cutJobs(jobs) {
   const seen = {};
-  jobs.sort((a, b) => long(b.q) - long(a.q)).forEach(j => { const u = seen[j.b] ||= []; j.q.f = j.take(long(j.q), u); u.push(j.q.f); });
+  jobs.sort((a, b) => long(b.q) - long(a.q)).forEach(j => { const u = seen[j.b] ||= []; j.q.f = j.take(cost(long(j.q)), u); u.push(j.q.f); });
 }
 
 // unit: size of one repeat, base: what is added once, std: repeats across and down in the standard size, min: fewest repeats.
@@ -131,9 +144,9 @@ function cutJobs(jobs) {
 const DESIGNS = [
   { id: 'log', name: 'Log Cabin', level: 'Medium', unit: [10, 10], base: [0, 0], std: [4, 6], note: 'The light and dark halves of the blocks join into large diamonds.',
     make(S, F, r, bg, nx, ny) {
-      const k = S.length / 40, c = [...S].sort((a, b) => F[b].C - F[a].C).slice(0, 2 * k), rest = byL(S, F);
+      const c = [...S].sort((a, b) => F[b].C - F[a].C).slice(0, Math.max(1, S.length * .05)), rest = byL(S, F);
       c.forEach(f => rest.splice(rest.indexOf(f), 1));
-      const light = cutter(rest.slice(-16 * k), r), dark = cutter(rest.slice(0, 22 * k), r), mid = cutter(c, r), P = [], jobs = [];
+      const half = Math.max(1, Math.round(S.length * .4)), light = cutter(rest.slice(-half), r), dark = cutter(rest.slice(0, -half), r), mid = cutter(c, r), P = [], jobs = [];
       for (let by = 0; by < ny; by++) for (let bx = 0; bx < nx; bx++) {
         // the light side is top left of the center; the blocks are turned so equal corners meet
         const t = this.turn ? this.turn(bx, by, nx, ny) : [[0, 1], [3, 2]][by % 2][bx % 2], fx = t === 1 || t === 2, fy = t > 1;
@@ -146,7 +159,7 @@ const DESIGNS = [
     } },
   { id: 'coins', name: 'Stacked Coins', level: 'Easy', bg: true, unit: [11, 2], base: [3, 6], std: [5, 32], min: [1, 4], note: 'Stacks of short strips with a calm background between them. The prints are easy to see.',
     make(S, F, r, bg, nx, ny) {
-      const P = [], all = bag(S, nx * ny, 4, r), H = ny * 2 + 6;
+      const P = [], all = bag(S, nx * ny, per(8.5), r), H = ny * 2 + 6;
       for (let i = 0; i < nx; i++) spread(all.slice(i * ny, (i + 1) * ny)).forEach((f, j) => P.push(R(3 + i * 11, 3 + j * 2, 8, 2, f, false)));
       for (let i = 0; i <= nx; i++) P.push(R(i * 11, 0, 3, H, -1));
       for (let i = 0; i < nx; i++) P.push(R(3 + i * 11, 0, 8, 3, -1), R(3 + i * 11, H - 3, 8, 3, -1));
@@ -154,7 +167,7 @@ const DESIGNS = [
     } },
   { id: 'stars', name: 'Sawtooth Stars', level: 'Hard', bg: true, unit: [10, 10], base: [2, 2], std: [5, 7], note: 'Scrappy stars, each with a center from another fabric.',
     make(S, F, r, bg, nx, ny) {
-      const n = nx * ny, take = cutter(contrasty(S, F, bg), r), pts = Array.from({ length: n }, () => take(20)), mid = pts.map(f => take(10, [f])), P = sash(nx, ny, 8);
+      const n = nx * ny, take = cutter(contrasty(S, F, bg), r), pts = Array.from({ length: n }, () => take(8 * cost(2.5))), mid = pts.map(f => take(4 * cost(2.5), [f])), P = sash(nx, ny, 8);
       for (let i = 0; i < n; i++) {
         const X = 2 + (i % nx) * 10, Y = 2 + (i / nx | 0) * 10, f = pts[i], c = mid[i];
         for (const [x, y] of [[0, 0], [6, 0], [0, 6], [6, 6]]) P.push(R(X + x, Y + y, 2, 2, -1));
@@ -212,8 +225,8 @@ const DESIGNS = [
     } },
   { id: 'ombre', name: 'Ombre Squares', level: 'Medium', unit: [2, 2], base: [0, 0], std: [20, 32], min: [3, 3], note: 'The squares are sorted by color from corner to corner.',
     make(S, F, r, bg, nx, ny) {
-      const n = nx * ny, m = Math.max(Math.ceil(n / 16), Math.min(S.length, 40, n)), o = evenly(colorOrder(S, F), Math.min(m, S.length)), cells = [];
-      if (n > S.length * 16) shortage = true;
+      const n = nx * ny, m = Math.max(Math.ceil(n / per(2.5)), Math.min(S.length, 40, n)), o = evenly(colorOrder(S, F), Math.min(m, S.length)), cells = [];
+      if (n > S.length * per(2.5)) shortage = true;
       for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) cells.push({ x, y, k: x / nx * 23 + y / ny * 32 + r() * 3.2 });
       cells.sort((a, b) => a.k - b.k);
       return { P: cells.map((c, i) => R(c.x * 2, c.y * 2, 2, 2, o[Math.floor(i * o.length / n)])) };
@@ -225,15 +238,15 @@ const DESIGNS = [
       for (let y = -1; y <= H; y++) for (let x = -1; x <= W; x++) if (((x + 2 * y) % 5 + 5) % 5 === 0) {
         const inside = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => x + a >= 0 && x + a < W && y + b >= 0 && y + b < H).length;
         if (!inside) continue;
-        const f = at[x + ',' + y] = take(inside === 5 ? 11.5 : inside * 2.5, [[-2, 1], [-1, -2], [1, 2], [2, -1], [-1, 3], [1, -3]].map(([a, b]) => at[(x + a) + ',' + (y + b)]));
+        const f = at[x + ',' + y] = take(inside === 5 ? cost(6.5) + 2 * cost(2.5) : inside * cost(2.5), [[-2, 1], [-1, -2], [1, 2], [2, -1], [-1, 3], [1, -3]].map(([a, b]) => at[(x + a) + ',' + (y + b)]));
         clip(x - 1, y, 3, 1, f); clip(x, y - 1, 1, 1, f); clip(x, y + 1, 1, 1, f);
       }
       return { P };
     } },
   { id: 'trees', name: 'Strip Trees', level: 'Medium', bg: true, unit: [12, 12], base: [2, 2], std: [5, 6], note: 'Each tree has four tiers in different fabrics.',
     make(S, F, r, bg, nx, ny) {
-      const rest = contrasty(S, F, bg), trunks = byL(rest, F).slice(0, S.length / 20); trunks.forEach(f => rest.splice(rest.indexOf(f), 1));
-      const take = cutter(rest, r), n = nx * ny, trunk = bag(trunks, n, 16, r), P = [{ ...R(0, 0, nx * 12 + 2, ny * 12 + 2, -1), plain: true }], jobs = [];
+      const rest = contrasty(S, F, bg), trunks = byL(rest, F).slice(0, Math.max(1, S.length / 20)); trunks.forEach(f => rest.splice(rest.indexOf(f), 1));
+      const take = cutter(rest, r), n = nx * ny, trunk = bag(trunks, n, per(2.5), r), P = [{ ...R(0, 0, nx * 12 + 2, ny * 12 + 2, -1), plain: true }], jobs = [];
       for (let i = 0; i < n; i++) {
         const X = 2 + (i % nx) * 12, Y = 2 + (i / nx | 0) * 12;
         [4, 6, 8, 10].forEach((w, t) => {
@@ -248,7 +261,7 @@ const DESIGNS = [
   { id: 'friend', name: 'Friendship Stars', level: 'Medium', bg: true, unit: [6, 6], base: [4, 4], std: [9, 12], note: 'Small stars with a spin, three from every strip.',
     make(S, F, r, bg, nx, ny) {
       const P = frame(nx * 6 + 4, ny * 6 + 4);
-      spread(bag(contrasty(S, F, bg), nx * ny, 3, r)).forEach((f, i) => {
+      spread(bag(contrasty(S, F, bg), nx * ny, per(2.5, 2.5, 2.5, 2.5, 2.5), r)).forEach((f, i) => {
         const X = 2 + (i % nx) * 6, Y = 2 + (i / nx | 0) * 6;
         for (const [x, y] of [[0, 0], [4, 0], [0, 4], [4, 4], [2, 0], [4, 2], [2, 4], [0, 2]]) P.push(R(X + x, Y + y, 2, 2, -1));
         P.push(R(X + 2, Y + 2, 2, 2, f), tri(X + 2, Y, 'bl', f), tri(X + 4, Y + 2, 'tl', f), tri(X + 2, Y + 4, 'tr', f), tri(X, Y + 2, 'br', f));
@@ -257,7 +270,7 @@ const DESIGNS = [
     } },
   { id: 'chain', name: 'Double Irish Chain', level: 'Easy', bg: true, unit: [10, 10], base: [0, 0], std: [7, 9], note: 'Chains of squares cross a plain background.',
     make(S, F, r, bg, nx, ny) {
-      const n = nx * ny, sq = bag(contrasty(S, F, bg), Math.ceil(n / 2) * 13 + (n >> 1) * 4, 16, r), P = [];
+      const n = nx * ny, sq = bag(contrasty(S, F, bg), Math.ceil(n / 2) * 13 + (n >> 1) * 4, per(2.5), r), P = [];
       let i = 0;
       for (let by = 0; by < ny; by++) for (let bx = 0; bx < nx; bx++) {
         const X = bx * 10, Y = by * 10;
@@ -292,7 +305,7 @@ const DESIGNS = [
   { id: 'pin', name: 'Pinwheels', level: 'Medium', bg: true, unit: [5, 5], base: [3, 3], std: [10, 13], note: 'Four half-square triangles make each little pinwheel.',
     make(S, F, r, bg, nx, ny) {
       const P = frame(nx * 5 + 3, ny * 5 + 3);
-      spread(bag(contrasty(S, F, bg), nx * ny, 4, r)).forEach((f, i) => {
+      spread(bag(contrasty(S, F, bg), nx * ny, per(2.5, 2.5, 2.5, 2.5), r)).forEach((f, i) => {
         const X = 2 + i % nx * 5, Y = 2 + (i / nx | 0) * 5, right = i % nx < nx - 1;
         for (const [x, y] of [[0, 0], [2, 0], [0, 2], [2, 2]]) P.push(R(X + x, Y + y, 2, 2, -1));
         if (right) P.push(R(X + 4, Y, 1, 4, -1));
@@ -304,7 +317,7 @@ const DESIGNS = [
   { id: 'geese', name: 'Flying Geese', level: 'Medium', bg: true, unit: [6, 2], base: [2, 4], std: [8, 36], min: [1, 4], note: 'Columns of geese, all flying up.',
     make(S, F, r, bg, nx, ny) {
       const W = nx * 6 + 2, P = [];
-      spread(bag(contrasty(S, F, bg), nx * ny, 9, r)).forEach((f, i) => {
+      spread(bag(contrasty(S, F, bg), nx * ny, per(4.5), r)).forEach((f, i) => {
         const X = 2 + i % nx * 6, Y = 2 + (i / nx | 0) * 2;
         P.push(R(X, Y, 2, 2, -1), R(X + 2, Y, 2, 2, -1), { ...R(X, Y, 4, 2, f), p: [[X, Y + 2], [X + 2, Y], [X + 4, Y + 2]] });
       });
@@ -334,13 +347,13 @@ const DESIGNS = [
     } },
   { id: 'check', name: 'Checkerboard', level: 'Easy', unit: [2, 2], base: [0, 0], std: [20, 32], min: [3, 3], note: 'Light and dark squares take turns. Simple and scrappy.',
     make(S, F, r, bg, nx, ny) {
-      const s = byL(S, F), h = S.length / 2, n = nx * ny, l = bag(s.slice(h), Math.ceil(n / 2), 16, r), d = bag(s.slice(0, h), n >> 1, 16, r), P = [];
+      const s = byL(S, F), h = S.length / 2, n = nx * ny, l = bag(s.slice(h), Math.ceil(n / 2), per(2.5), r), d = bag(s.slice(0, h), n >> 1, per(2.5), r), P = [];
       for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) P.push(R(x * 2, y * 2, 2, 2, ((x + y) % 2 ? d : l).pop()));
       return { P };
     } },
   { id: 'bricks', name: 'Brick Wall', level: 'Very easy', unit: [8, 2], base: [0, 0], std: [5, 32], min: [1, 3], note: 'Short strips laid like bricks, every other row shifted by half.',
     make(S, F, r, bg, nx, ny) {
-      const take = cutter(S, r), odd = ny >> 1, full = spread(shuffle(Array.from({ length: nx * ny - odd }, () => take(8.5)), r)), half = Array.from({ length: odd * 2 }, () => take(4.5)), P = [], W = nx * 8;
+      const take = cutter(S, r), odd = ny >> 1, full = spread(shuffle(Array.from({ length: nx * ny - odd }, () => take(cost(8.5))), r)), half = Array.from({ length: odd * 2 }, () => take(cost(4.5))), P = [], W = nx * 8;
       for (let y = 0; y < ny; y++) {
         const k = y % 2;
         if (k) P.push(R(0, y * 2, 4, 2, half.pop()), R(W - 4, y * 2, 4, 2, half.pop()));
@@ -350,7 +363,7 @@ const DESIGNS = [
     } },
   { id: 'spools', name: 'Thread Spools', level: 'Medium', bg: true, unit: [10, 10], base: [2, 2], std: [5, 7], note: 'Dark fabrics make the spools, all the others are the thread.',
     make(S, F, r, bg, nx, ny) {
-      const s = byL(contrasty(S, F, bg, .95), F), k = S.length * .45, n = nx * ny, ends = bag(s.slice(0, k), n, 2, r), thread = bag(s.slice(k), n, 4, r), P = sash(nx, ny, 8);
+      const s = byL(contrasty(S, F, bg, .95), F), k = S.length * .45, n = nx * ny, ends = bag(s.slice(0, k), n, per(8.5, 8.5), r), thread = bag(s.slice(k), n, per(4.5, 4.5), r), P = sash(nx, ny, 8);
       for (let i = 0; i < n; i++) {
         const X = 2 + i % nx * 10, Y = 2 + (i / nx | 0) * 10, e = ends[i], t = thread[i];
         for (const y of [0, 6]) for (const x of [0, 6]) P.push(R(X + x, Y + y, 2, 2, -1));
@@ -384,10 +397,30 @@ const chosen = {};
 const resolve = D => D.layout ? { ...D, ...D.layout(D.sets?.includes(chosen[D.id]) ? chosen[D.id] : D.set) } : D;
 const design = id => resolve(DESIGNS.find(d => d.id === id));
 
+// Can the pattern be cut from this kind of fabric? Tried once with plenty of pretend fabric.
+const tried = new Map();
+function usable(D) {
+  if (STOCK.rows === 1) return true;
+  const key = [STOCK.name, D.id, D.set].join();
+  if (!tried.has(key)) {
+    const F = Array.from({ length: 40 }, (_, i) => ({ L: i * 37 % 100, a: i, b: 40 - i, C: i * 13 % 60, hue: i * 9, big: 3 })), was = shortage;
+    let ok = !['race', 'spiral'].includes(D.id) && !D.tooBig?.();
+    if (ok) { shortage = false; const q = D.make(Array.from({ length: 1200 }, (_, i) => i % 40), F, rng(1), [50, 0, 0], ...D.std, false); ok = !shortage && !q.sets && q.P.every(p => p.f < 0 || long(p) <= STOCK.row + .001); }
+    shortage = was; tried.set(key, ok);
+  }
+  return tried.get(key);
+}
+// The pattern's own size, smaller when a pack holds less fabric than a jelly roll
+function ownSize(D) {
+  const k = Math.min(1, Math.sqrt(ROLL * WOF / 1640));
+  return D.layout || k === 1 ? D.std : D.std.map((n, i) => Math.max(D.min?.[i] || 1, Math.round(n * k)));
+}
+
 // How many repeats fit the wanted size [W, H]; null when not even the smallest version fits
 function fit(D, want) {
   D = resolve(D);
-  if (!want) return D.std;
+  if (!usable(D)) return null;
+  if (!want) return ownSize(D);
   if (D.id === 'spiral') { const k = Math.floor((Math.min(...want) - 2) / 4); return k < 1 ? null : [k, Math.trunc((want[1] - want[0]) / 2) * 2]; }
   const n = [0, 1].map(i => Math.floor((want[i] - D.base[i]) / D.unit[i])), min = D.min || [1, 1];
   return n[0] < min[0] || n[1] < min[1] ? null : n;
@@ -424,17 +457,22 @@ function colorOrder(S, F) {   // neutrals from light to dark, then colors around
 const BACKS = [['Cream', '#f6efe0'], ['White', '#ffffff'], ['Gray', '#a9a7a3'], ['Charcoal', '#33363b'], ['Navy', '#1f2c4d'], ['Dark green', '#1d4034'], ['Sage', '#a5b3a1'], ['Dusty blue', '#8fa9b8']];
 const stripsOf = (F, rolls = 1) => Array.from({ length: ROLL * rolls }, (_, i) => i % ROLL % F.length);
 function separation(F, hex) {  // how well the strips closest to the background still stand out
-  const b = hexLab(hex), d = contrasty(stripsOf(F), F, b).map(f => dE(F[f], b)); return d[32];
+  const b = hexLab(hex), d = contrasty(stripsOf(F), F, b).map(f => dE(F[f], b)); return d[Math.floor(d.length * .9)];
 }
-const bestBack = F => BACKS.slice(0, 6).map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 : 0)]).sort((a, b) => b[1] - a[1])[0][0];
+const bestBack = F => {
+  const warm = mean(F.map(f => f.b)) > 8, cream = BACKS[0][1], white = BACKS[1][1];   // soft backgrounds first, if the fabrics stand out on them
+  if (warm && separation(F, cream) >= 16) return cream;
+  if (separation(F, white) >= 24) return white;
+  return BACKS.slice(0, 6).map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 : 0)]).sort((a, b) => b[1] - a[1])[0][0];
+};
 
 const idNumber = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt()) % 9973, 7);   // so a layout does not depend on the place in the list
 const bestBuild = new Map();   // rolls needed, so that a redraw does not search again
 // want: finished size [W, H] in inches, or null for the pattern's own size. Returns null when the pattern does not fit.
-function build(id, F, seed, bgHex, want) {
+function build(id, F, seed, bgHex, want, fixed) {   // fixed: a saved layout { f: fabric of every piece, sets, rolls }
   const D = design(id), n = fit(D, want);
   if (!n) return null;
-  const key = [id, D.set, F.length, want].join(); let rolls = bestBuild.get(key) || 1, q;
+  const key = [STOCK.name, ROLL, id, D.set, F.length, want].join(); let rolls = bestBuild.get(key) || 1, q;
   // The cutting plan has the last word: when it needs more strips of a fabric than there are, mix again, then add a roll
   for (let mix = 0; ; mix++) {
     const S = stripsOf(F, rolls); shortage = false;
@@ -448,6 +486,7 @@ function build(id, F, seed, bgHex, want) {
   q.rolls = rolls; q.n = n; q.W ??= n[0] * D.unit[0] + D.base[0]; q.H ??= n[1] * D.unit[1] + D.base[1];
   q.inner = [q.W, q.H]; q.off = [0, 0];
   if (want) border(q, want);
+  if (fixed?.f.length === q.P.length && fixed.f.every((f, i) => f < F.length && (f < 0) === (q.P[i].f < 0))) { q.P.forEach((p, i) => { p.f = fixed.f[i]; }); q.sets = fixed.sets || q.sets; q.rolls = fixed.rolls; q.plan = stripPlan(q); }
   const r = rng(seed + 5);
   q.P.forEach(p => { p.u = r(); p.t = r(); });
   q.back = D.bg || q.border ? yardage(bgCuts(q)) : 0;   // yards of 42" wide fabric
@@ -467,15 +506,15 @@ function border(q, want) {
 // ---------- what looks better ----------
 function rate(F, bgHex) {
   const S = stripsOf(F), L = S.map(f => F[f].L), mL = mean(L), sd = Math.sqrt(mean(L.map(v => (v - mL) ** 2)));
-  const s = byL(S, F), split = mean(s.slice(-16).map(f => F[f].L)) - mean(s.slice(0, 22).map(f => F[f].L));
+  const s = byL(S, F), split = mean(s.slice(-Math.ceil(s.length * .4)).map(f => F[f].L)) - mean(s.slice(0, Math.ceil(s.length * .55)).map(f => F[f].L));
   const color = S.filter(f => F[f].C >= 22), hues = new Set(color.map(f => F[f].hue / 30 | 0)).size, big = S.filter(f => F[f].big > 5.5).length / S.length;
   const lights = L.filter(v => v > 78).length, darks = L.filter(v => v < 62).length, sep = separation(F, bgHex);
   const con = clamp(split / 32), val = clamp(sd / 17), pop = clamp(sep / 34), many = clamp(hues / 5);
   const lost = contrasty(S, F, hexLab(bgHex), 1).filter(f => dE(F[f], hexLab(bgHex)) < 14).length;
   const reds = S.filter(f => F[f].C >= 22 && (F[f].hue < 45 || F[f].hue > 335)).length / S.length;
-  const T = `${lights} light and ${darks} dark strips`;
-  const popYes = 'The strips stand out from this background.', popNo = `${lost} of 40 strips almost blend into the background. Try another one.`;
-  const popTxt = lost > 4 ? popNo : popYes, bigTxt = big > .3 ? 'Many prints are large, and the small pieces here cut them up.' : 'Most prints are small, so they still read well in small pieces.';
+  const T = `${lights} light and ${darks} dark ${STOCK.unit}s`;
+  const popYes = 'The strips stand out from this background.', popNo = `${lost} of ${S.length} ${STOCK.unit}s almost blend into the background. Try another one.`;
+  const popTxt = lost > 6 ? popNo : popYes, bigTxt = big > .3 ? 'Many prints are large, and the small pieces here cut them up.' : 'Most prints are small, so they still read well in small pieces.';
   const res = {
     log: [.3 + .62 * con, con > .75 ? `With ${T}, the diamonds show clearly.` : `With ${T}, the contrast is low and the diamonds will look soft.`],
     coins: [.38 + .3 * pop + .2 * big + .08 * many, `${popTxt} ${big > .3 ? 'Large prints stay visible.' : 'A good pick for an open, airy look.'}`],

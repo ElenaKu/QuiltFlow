@@ -3,8 +3,8 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 
 const box = vm.createContext({ console });
 for (const f of ['engine.js', 'sew.js', 'families.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../jelly-roll-quilts', f), 'utf8'), box, { filename: f });
-const { DESIGNS, SEW, build, chosen, sewSteps, stripPlan, stripsOf, bgCuts, groups, long, inch, WOF } =
-  vm.runInContext('({ DESIGNS, SEW, build, chosen, sewSteps, stripPlan, stripsOf, bgCuts, groups, long, inch, WOF })', box);
+const { DESIGNS, SEW, build, chosen, sewSteps, stripPlan, stripsOf, bgCuts, groups, long, inch, setStock, fit, SLICES, stock } =
+  vm.runInContext('({ DESIGNS, SEW, build, chosen, sewSteps, stripPlan, stripsOf, bgCuts, groups, long, inch, setStock, fit, SLICES, stock: () => ({ ...STOCK, WOF, ROLL }) })', box);
 
 const SIZES = [null, [14, 48], [18, 14], [24, 30], [36, 48], [54, 70], [68, 88], [90, 96], [13, 71], [120, 120], [48, 14]];
 const fabrics = n => Array.from({ length: n }, (_, i) => ({ L: (i * 37) % 100, a: i, b: 40 - i, C: (i * 13) % 60, hue: i * 9, big: 3 }));
@@ -23,29 +23,37 @@ function each(count, sizes, check) {
 }
 const ok = (v, text) => { if (!v) throw Error(text); };
 
-for (const count of [40, 27, 20, 8]) {
-  test(`pieces and cutting plan, ${count} fabrics`, () => each(count, count === 40 ? SIZES : [null, [14, 48], [54, 70], [120, 120]], (d, q, size, F) => {
-    let area = 0;
-    for (const p of q.P) {
-      ok(Number.isInteger(p.f) && p.f >= -1 && p.f < count, 'piece without a fabric');
-      ok(p.x > -.01 && p.y > -.01 && p.x + p.w < q.W + .01 && p.y + p.h < q.H + .01, 'piece outside the quilt');
-      if (!p.p && !p.plain) area += p.w * p.h;
-    }
-    if (!q.P.some(p => p.p)) ok(Math.abs(area - q.W * q.H) < 1, `pieces cover ${area} of ${q.W * q.H}`);
-    if (size) ok(q.W <= size[0] && q.H <= size[1], 'larger than asked');
+const FEW = [null, [14, 48], [54, 70], [120, 120]];
+for (const [kind, count, sizes] of [['jelly', 40, SIZES], ['jelly', 27, FEW], ['jelly', 20, FEW], ['jelly', 8, FEW], ['charm', 30, [null, [14, 48], [36, 48]]], ['cake', 30, [null, [14, 48], [54, 70]]], ['fat', 18, [null, [14, 48], [54, 70]]]]) {
+  test(`pieces and cutting plan, ${kind}, ${count} fabrics`, () => {
+    setStock(kind, count); let built = 0; const { WOF, row, rows, ROLL } = stock();
+    each(count, sizes, (d, q, size, F) => {
+      built++; let area = 0;
+      for (const p of q.P) {
+        ok(Number.isInteger(p.f) && p.f >= -1 && p.f < count, 'piece without a fabric');
+        ok(p.x > -.01 && p.y > -.01 && p.x + p.w < q.W + .01 && p.y + p.h < q.H + .01, 'piece outside the quilt');
+        if (!p.p && !p.plain) area += p.w * p.h;
+      }
+      if (!q.P.some(p => p.p)) ok(Math.abs(area - q.W * q.H) < 1, `pieces cover ${area} of ${q.W * q.H}`);
+      if (size) ok(q.W <= size[0] && q.H <= size[1], 'larger than asked');
 
-    const plan = stripPlan(q), have = {}, prints = q.P.filter(p => p.f >= 0);
-    stripsOf(F, q.rolls).forEach(f => { have[f] = (have[f] || 0) + 1; });
-    ok(plan.used === plan.strips.length && plan.min <= plan.used, `minimum ${plan.min}, used ${plan.used}`);
-    plan.by.forEach((n, f) => { ok(n === plan.strips.filter(s => s.f === f).length, 'count by fabric differs'); ok(n <= have[f], `fabric ${f}: ${n} strips of ${have[f]}`); });
-    const need = {}; prints.forEach(p => { need[p.f] = (need[p.f] || 0) + (RIBBON.includes(d.id) ? (p.v ? p.h : p.w) : long(p)); });
-    for (const f in need) ok(need[f] <= (plan.by.get(+f) || 0) * WOF + .01, `fabric ${f} needs ${need[f]} in from ${plan.by.get(+f) || 0} strips`);
-    if (!q.sets) {
-      plan.strips.forEach(s => ok(s.cuts.reduce((a, b) => a + b, 0) <= WOF + .01, 'strip too short'));
-      ok(plan.strips.reduce((n, s) => n + s.cuts.length, 0) === prints.length, 'plan misses pieces');
-    }
-    sewSteps(d.id, q, !!size).steps.concat(JSON.stringify(bgCuts(q))).forEach(s => ok(!/undefined|NaN|null|\[object/.test(s), `text: ${s}`));
-  }));
+      const plan = stripPlan(q), have = {}, prints = q.P.filter(p => p.f >= 0);
+      stripsOf(F, q.rolls).forEach(f => { have[f] = (have[f] || 0) + 1; });
+      ok(plan.used === plan.strips.length && plan.min <= plan.used, `minimum ${plan.min}, used ${plan.used}`);
+      plan.by.forEach((n, f) => { ok(n === plan.strips.filter(s => s.f === f).length, 'count by fabric differs'); ok(n <= have[f], `fabric ${f}: ${n} pieces of ${have[f]}`); });
+      const need = {}; prints.forEach(p => { need[p.f] = (need[p.f] || 0) + (RIBBON.includes(d.id) ? (p.v ? p.h : p.w) : long(p)); });
+      for (const f in need) ok(need[f] <= (plan.by.get(+f) || 0) * WOF + .01, `fabric ${f} needs ${need[f]} in from ${plan.by.get(+f) || 0} pieces`);
+      if (!q.sets) {
+        const all = plan.strips.flatMap(s => s.rows);
+        plan.strips.forEach(s => ok(s.rows.length <= rows, 'too many rows')); all.forEach(s => ok(s.cuts.reduce((a, b) => a + b, 0) <= row + .01, 'strip too short'));
+        ok(all.reduce((n, s) => n + s.cuts.length, 0) === prints.length, 'plan misses pieces');
+      }
+      sewSteps(d.id, q, !!size).steps.concat(JSON.stringify(bgCuts(q))).forEach(s => ok(!/undefined|NaN|null|\[object/.test(s), `text: ${s}`));
+    });
+    setStock('jelly');
+    assert.ok(built >= { jelly: 151, charm: 60, cake: 100, fat: 120 }[kind], `only ${built} quilts were built`);
+    console.log(`${kind}: ${built} quilts`);
+  });
 }
 
 test('own size takes one roll, also after shuffling', () => each(40, [null], (d, q, size, F) => { for (let seed = 1; seed < 9; seed++) ok(build(d.id, F, seed, '#ffffff', null).rolls === 1, `2 rolls with mix ${seed}`); }));
@@ -84,3 +92,8 @@ test('written steps ask for the pieces that are drawn', () => each(40, [[54, 70]
     assert.deepEqual(got, prints);
   }
 }));
+
+test('strip sets are cut the way the diagram shows', () => {
+  for (const [id, [width, n]] of Object.entries(SLICES)) assert.ok(width * n <= 41, `${id}: ${width * n} in`);
+  each(40, [null], (d, q) => ok(!q.sets || RIBBON.includes(d.id) || SLICES[d.id], 'no slices for the diagram'));
+});

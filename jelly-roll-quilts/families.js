@@ -32,20 +32,21 @@ function cellPieces(w, h, X, Y, cell, b, out) {
     const [c, role = 'A', under = '.'] = cell(x, y), q = (r, p) => { out.push({ q: { ...p, f: -1 }, role: r, b }); };
     const full = c === '·' ? '.' : c === '■' ? role : null;
     if (full === null) { q(under, R(X + x * 2, Y + y * 2, 2, 2, 0)); q(role, tri(X + x * 2, Y + y * 2, CORNER[c], 0)); continue; }
-    let n = 1;                                   // equal neighbors in a row become one longer piece
-    if (flat(full)) while (x + n < w && n < 10) { const [d, s = 'A'] = cell(x + n, y); if ((d === '·' ? '.' : d === '■' ? s : null) !== full) break; n++; }
+    let n = 1;                                   // equal neighbors in a row become one longer piece, up to a strip of the fabric
+    const most = full === '.' ? 10 : Math.min(10, Math.floor((STOCK.row - .5) / 2));
+    if (flat(full)) while (x + n < w && n < most) { const [d, s = 'A'] = cell(x + n, y); if ((d === '·' ? '.' : d === '■' ? s : null) !== full) break; n++; }
     q(full, R(X + x * 2, Y + y * 2, n * 2, 2, 0, false)); x += n - 1;
   }
 }
 // Gives every piece a fabric. K, D, A-C and L get their share of the strips from dark to light.
 function dress(jobs, S, F, bg, r) {
   const prints = jobs.filter(j => j.role !== '.'), cls = c => 'KD?LG'.indexOf('KDLG'.includes(c.toUpperCase()) ? c.toUpperCase() : '?');
-  const need = [0, 0, 0, 0, 0]; prints.forEach(j => { need[cls(j.role)] += long(j.q); });
+  const need = [0, 0, 0, 0, 0]; prints.forEach(j => { need[cls(j.role)] += cost(long(j.q)); });
   let pool = byL(prints.length < jobs.length ? contrasty(S, F, bg) : S, F), at = 0, seenNeed = 0; const take = [];
   const green = need.pop();
   if (green) {
     const isGreen = f => F[f].C >= 12 && F[f].hue > 95 && F[f].hue < 185, order = [...pool.filter(isGreen), ...pool.filter(f => !isGreen(f))];
-    const n = Math.min(pool.length - 1, Math.max(Math.ceil(green / 32) + 1, Math.round(pool.length * green / (green + need.reduce((a, b) => a + b, 0)) * .8)));
+    const n = Math.min(pool.length - 1, Math.max(Math.ceil(green / (WOF * .78)) + 1, Math.round(pool.length * green / (green + need.reduce((a, b) => a + b, 0)) * .8)));
     take[4] = cutter(order.slice(0, n), r); pool = byL(order.slice(n), F);
   }
   const sum = need.reduce((a, b) => a + b, 0) || 1;
@@ -53,13 +54,13 @@ function dress(jobs, S, F, bg, r) {
   const sets = new Map();
   prints.forEach((j, i) => { const k = j.role < 'a' ? j.b + j.role : 'p' + i; sets.has(k) ? sets.get(k).push(j) : sets.set(k, [j]); });
   const used = {};
-  [...sets.values()].map(g => ({ g, len: g.reduce((s, j) => s + long(j.q), 0) })).sort((a, b) => b.len - a.len).forEach(({ g, len }) => {
+  [...sets.values()].map(g => ({ g, len: g.reduce((s, j) => s + cost(long(j.q)), 0) })).sort((a, b) => b.len - a.len).forEach(({ g, len }) => {
     const t = take[cls(g[0].role)], u = used[g[0].b] ||= [];
     const one = (list, len) => { const f = t(len, u); u.push(f); list.forEach(j => { j.q.f = f; }); };
     if (t.fits(len)) return one(g, len);
     const parts = []; let left = 0;                // too much for one strip: share it between as few as possible
-    g.forEach(j => { const c = long(j.q); if (left < c) { parts.push({ list: [], len: 0 }); left = WOF; } const p = parts.at(-1); p.list.push(j); p.len += c; left -= c; });
-    parts.forEach(p => t.fits(p.len) ? one(p.list, p.len) : p.list.sort((a, b) => long(b.q) - long(a.q)).forEach(j => one([j], long(j.q))));
+    g.forEach(j => { const c = cost(long(j.q)); if (left < c) { parts.push({ list: [], len: 0 }); left = WOF; } const p = parts.at(-1); p.list.push(j); p.len += c; left -= c; });
+    parts.forEach(p => t.fits(p.len) ? one(p.list, p.len) : p.list.sort((a, b) => long(b.q) - long(a.q)).forEach(j => one([j], cost(long(j.q)))));
   });
   return jobs.map(j => j.q);
 }
@@ -75,17 +76,19 @@ function block(id, name, kind, level, note, shape, roles, o = {}) {
   const g = parse(shape), h = g.length, w = g[0].length, ro = parse(roles || g.map(r => r.map(() => 'A').join('')).join('|')), un = o.under && parse(o.under), alt = o.alt && [parse(o.alt[0]), parse(o.alt[1] || o.alt[0].replace(/[^|\s]/g, 'A'))];
   if (g.some((r, i) => r.length !== w || ro[i]?.length !== w)) throw Error('Bad grid ' + id);
   const plain = alt && alt[0].every(r => r.every(c => c === '·'));
-  const one = []; cellPieces(w, h, 0, 0, (x, y) => [g[y][x], ro[y][x], un?.[y][x]], 0, one);
-  const inches = one.filter(j => j.role !== '.').reduce((s, j) => s + long(j.q), 0), W = w * 2, H = h * 2;
+  // the pieces of one block, first or second kind; they depend on how long the strips are
+  const pieces = second => { const out = []; second ? cellPieces(w, h, 0, 0, (x, y) => [alt[0][y][x], alt[1][y][x]], 0, out) : cellPieces(w, h, 0, 0, (x, y) => [g[y][x], ro[y][x], un?.[y][x]], 0, out); return out; };
+  const spent = (list, role) => list.filter(j => role ? j.role === role : j.role !== '.').reduce((s, j) => s + cost(long(j.q)), 0), W = w * 2, H = h * 2;
   const layout = set => {
+    const one = pieces(), inches = spent(one);
     const sash = set === 'sash', unit = sash ? [W + 2, H + 2] : [W, H], base = sash ? [2, 2] : [0, 0];
     let n = [Math.max(2, Math.round((52 - base[0]) / unit[0])), Math.max(2, Math.round((66 - base[1]) / unit[1]))];
     if (set === 'alt') n = n.map(v => v % 2 ? v : v - 1).map(v => Math.max(3, v));
     const load = () => inches * n[0] * n[1] * (set === 'alt' && !alt ? .5 : 1);
-    while (load() > 40 * 31 && n[0] * n[1] > 6) { const i = n[0] * unit[0] > n[1] * unit[1] * .82 ? 0 : 1; n[i] -= set === 'alt' ? 2 : 1; }
+    while (load() > ROLL * WOF * .756 && n[0] * n[1] > 6) { const i = n[0] * unit[0] > n[1] * unit[1] * .82 ? 0 : 1; n[i] -= set === 'alt' ? 2 : 1; }
     return { unit, base, std: n, set, bg: set !== 'side' || one.some(j => j.role === '.') };
   };
-  add({ id, name, kind, level, note, theme: o.theme, block: [W, H], sets: alt ? null : o.sets || ['sash', 'side', 'alt'], set: alt ? 'side' : o.set || 'sash', layout,
+  add({ id, name, kind, level, note, theme: o.theme, tooBig: () => ['A', 'B', 'C'].some(c => spent(pieces(), c) > WOF + .001 || alt && spent(pieces(true), c) > WOF + .001), block: [W, H], sets: alt ? null : o.sets || ['sash', 'side', 'alt'], set: alt ? 'side' : o.set || 'sash', layout,
     make(S, F, r, bg, nx, ny) {
       const s = this.set, step = s === 'sash' ? 2 : 0, jobs = [];
       for (let by = 0; by < ny; by++) for (let bx = 0; bx < nx; bx++) {
@@ -100,13 +103,19 @@ function block(id, name, kind, level, note, shape, roles, o = {}) {
     } }, {
     block: q => { const o = q.set === 'sash' ? 2 : 0; return alt ? [0, 0, W * 2, H, `The two blocks, each ${inch(W + .5)} × ${inch(H + .5)} in before joining`] : [o, o, W, H, `One block, ${inch(W + .5)} × ${inch(H + .5)} in before joining`]; },
     steps: v => {
-      const tris = one.filter(j => j.q.p).length, names = [...new Set(one.map(j => j.role).filter(c => c !== '.'))], t = [], made = v.q.set === 'alt' || alt ? Math.ceil(v.n / 2) : v.n;
-      const list = names.map(c => { const cuts = groups(one.filter(j => j.role === c).map(j => j.q)).map(cutName).join(', '); return c < 'a' ? `${{ K: 'a dark fabric', D: 'a dark fabric', L: 'a light fabric', G: 'a green or dark fabric' }[c] || `fabric ${c}`}${one.filter(j => j.role === c).reduce((s, j) => s + long(j.q), 0) > WOF ? ' (from two similar strips)' : ''}: ${cuts}` : `mixed fabrics: ${cuts}`; });
-      const back = groups(one.filter(j => j.role === '.').map(j => j.q)).map(cutName).join(', ');
-      t.push(`For each block, take ${list.join('; ')}${back ? `; background: ${back}` : ''}.`);
+      const one = pieces(), t = [];
+      const take = list => {
+        const names = [...new Set(list.map(j => j.role).filter(c => c !== '.').map(c => c < 'a' ? c : 'mixed'))].map(c => {
+          const cuts = groups(list.filter(j => j.role === c || c === 'mixed' && j.role >= 'a').map(j => j.q)).map(cutName).join(', ');
+          return c < 'a' ? `${{ K: 'a dark fabric', D: 'a dark fabric', L: 'a light fabric', G: 'a green or dark fabric' }[c] || `fabric ${c}`}${spent(list, c) > WOF ? ` (from two similar ${STOCK.unit}s)` : ''}: ${cuts}` : `mixed fabrics: ${cuts}`;
+        });
+        const back = groups(list.filter(j => j.role === '.').map(j => j.q)).map(cutName).join(', ');
+        return [...names, ...(back ? [`background: ${back}`] : [])].join('; ');
+      }, tris = one.filter(j => j.q.p).length, made = v.q.set === 'alt' || alt ? Math.ceil(v.n / 2) : v.n;
+      t.push(`For each block, take ${take(one)}.`);
       if (tris) t.push(`Triangle squares: lay two 2½ in squares right sides together and sew corner to corner. Trim ¼ in outside the seam and press open. Make ${tris} per block, with the fabrics paired as in the diagram.`);
       t.push(`Lay out the block as in the diagram, in ${pl(h, 'row')}. Sew the pieces of each row side by side and press. Then join the rows. Make ${pl(made, 'block')}.`);
-      if (alt && !plain) t.push(`Make ${pl(v.n >> 1, 'block')} of the second kind the same way. Place the two kinds in turn, ${v.nx} across and ${v.ny} down, and join them.`);
+      if (alt && !plain) t.push(`For each block of the second kind, take ${take(pieces(true))}. Sew it the same way. Make ${v.n >> 1}.`, `Place the two kinds in turn, ${v.nx} across and ${v.ny} down, and join them.`);
       else if (v.q.set === 'alt' || plain) t.push(`Cut ${pl(v.n >> 1, 'plain background block')} ${inch(W + .5)} × ${inch(H + .5)} in. Place pieced and plain blocks in turn, ${v.nx} across and ${v.ny} down, and join them.`);
       else if (v.q.set === 'sash') t.push(`Set the blocks ${v.nx} across and ${v.ny} down. Sew 2½ × ${inch(H + .5)} in background strips between them and at both ends of each row, then the long background strips between the rows and on the top and bottom.`);
       else t.push(`${grid(v, 'block')} Sew the blocks into rows, then join the rows.`);
@@ -142,8 +151,8 @@ function allover(id, name, kind, level, note, std, cell, o = {}) {
 function mosaic(id, name, level, note, by, key, o = {}) {
   add({ id, name, kind: 'square', level, note, unit: [2, 2], base: [0, 0], std: o.std || [20, 32], min: [5, 5], tone: by,
     make(S, F, r, bg, nx, ny) {
-      const n = nx * ny, m = Math.min(S.length, Math.max(Math.ceil(n / 16), Math.min(40, n))), cells = [];
-      if (n > S.length * 16) shortage = true;
+      const n = nx * ny, m = Math.min(S.length, Math.max(Math.ceil(n / per(2.5)), Math.min(40, n))), cells = [];
+      if (n > S.length * per(2.5)) shortage = true;
       const order = evenly(by === 'light' ? byL(S, F) : colorOrder(S, F), m);
       for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) cells.push({ x, y, k: key(x, y, nx, ny) + r() * (o.soft ?? .02) });
       cells.sort((a, b) => a.k - b.k);
@@ -212,8 +221,8 @@ function rowsOf(id, name, level, note, std, o) {
       const W = nx * 2, rows = [];
       for (let y = 0; y < ny; y++) { const a = []; let x = 0; while (x < W) { let n = o.len(r, y, x); if (W - x - n < 2) n = W - x; n = Math.min(n, 40, W - x); a.push([x, n]); x += n; } rows.push(a); }
       const n = rows.reduce((s, a) => s + a.length, 0), all = rows.flatMap((a, y) => a.map(([x, w]) => R(x, y * 2, w, 2, 0, false)));
-      if (!o.sort) { const t = cutter(S, r); [...all].sort((a, b) => b.w - a.w).forEach(q => { const near = all.filter(p => p.f !== undefined && p.done && Math.abs(p.y - q.y) < 3 && p.x < q.x + q.w && q.x < p.x + p.w).map(p => p.f); q.f = t(q.w + .5, near); q.done = 1; }); return { P: all }; }
-      let i = 0, left = WOF; const at = all.map(q => { const c = q.w + .5; if (left < c) { i++; left = WOF; } left -= c; return i; });
+      if (!o.sort) { const t = cutter(S, r); [...all].sort((a, b) => b.w - a.w).forEach(q => { const near = all.filter(p => p.f !== undefined && p.done && Math.abs(p.y - q.y) < 3 && p.x < q.x + q.w && q.x < p.x + p.w).map(p => p.f); q.f = t(cost(q.w + .5), near); q.done = 1; }); return { P: all }; }
+      let i = 0, left = WOF; const at = all.map(q => { const c = cost(q.w + .5); if (left < c) { i++; left = WOF; } left -= c; return i; });
       const pick = evenly(o.sort === 'light' ? byL(S, F) : colorOrder(S, F), i + 1); all.forEach((q, k) => { q.f = pick[at[k]]; });
       return { P: all };
     } }, { block: () => [0, 0, 24, 16, 'The top left corner'], steps: v => [...(o.sort ? [`Sort the fabrics ${o.sort === 'light' ? 'from dark to light' : 'by color'} and work in that order from top to bottom.`] : ['Mix the cut pieces, so equal fabrics do not end up side by side.']), `Sew the pieces end to end into ${v.ny} rows. Each row should measure ${inch(v.W + .5)} in.`, 'Press the seams of each row in one direction.', 'Sew the rows together along the long sides. Start every row from the other end than the row before, so the quilt stays straight.'] });
@@ -230,7 +239,7 @@ rowsOf('cascade', 'Color Cascade', 'Easy', 'Bricks sorted by color, flowing from
 [['keys', 'Piano Keys', 10, 'Tall strips stand side by side in rows.'], ['keys2', 'Picket Fence', 6, 'Short strips stand in many low rows.']].forEach(([id, name, h, note]) =>
   add({ id, name, kind: 'strip', level: 'Easy', bg: true, note, unit: [2, h + 2], base: [0, 2], std: h > 8 ? [24, 5] : [24, 8], min: [6, 1],
     make(S, F, r, bg, nx, ny) {
-      const all = bag(S, nx * ny, Math.floor(WOF / (h + .5)), r), P = [];
+      const all = bag(S, nx * ny, per(h + .5), r), P = [];
       for (let y = 0; y < ny; y++) spread(all.slice(y * nx, (y + 1) * nx)).forEach((f, x) => P.push(R(x * 2, 2 + y * (h + 2), 2, h, f, true)));
       for (let y = 0; y <= ny; y++) P.push(R(0, y * (h + 2), nx * 2, 2, -1, false));
       return { P };

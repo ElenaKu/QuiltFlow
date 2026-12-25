@@ -1,7 +1,7 @@
 {
 const $ = id => document.getElementById(id);
-const st = { sets: chosen, frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in', flat: false };
-let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false, open = false, stale = true, homeY = 0, hearts = [];
+const st = { sets: chosen, frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in', flat: false, stock: 'jelly', fixed: null };
+let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false, open = false, stale = true, homeY = 0, hearts = [], numbers = [];   // numbers: fabric i of the quilt has this number in the palette
 
 const store = { get() { try { return JSON.parse(localStorage.getItem('quiltflow')); } catch { return null; } }, set() { try { localStorage.setItem('quiltflow', JSON.stringify(st)); } catch { /* storage is full or blocked */ } } };
 const plural = (n, one, many) => n === 1 ? one : many;
@@ -9,6 +9,9 @@ const yards = v => (Math.floor(v) || '') + ['', '¼', '½', '¾'][Math.round(v %
 const cm = v => Math.round(v * 2.54);
 const dpr = () => Math.min(2, devicePixelRatio || 1);
 const bg = () => st.bg || bestBack(F);
+const things = n => pl(n, STOCK.unit);
+// Builds a quilt for the current settings. A favorite brings its own layout, so it stays the same after site updates
+const made = (id, back = bg(), want = st.want) => build(id, F, st.seed, back, want, st.fixed && id === st.id && back === bg() && st.fixed.key === heartKey() ? st.fixed : null);
 
 function toCanvas(img) {
   const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 1400 / Math.max(w, h)), c = document.createElement('canvas');
@@ -43,10 +46,12 @@ function refresh() {
 // Palette: frame.off means the fabric was found but is left out of the quilts
 function palette() {
   if (st.frames.every(f => f.off)) st.frames = st.frames.map(f => ({ ...f, off: false }));
-  F = all.filter((_, i) => !st.frames[i].off);
+  setStock(st.stock, all.length);
+  F = all.filter((_, i) => !st.frames[i].off); numbers = all.map((_, i) => i + 1).filter(i => !st.frames[i - 1].off);
+  $('stock').value = st.stock;
   $('sw').replaceChildren(...all.map((f, i) => {
     const b = document.createElement('button'), c = document.createElement('canvas'), on = !st.frames[i].off;
-    c.width = f.w; c.height = f.h; c.getContext('2d').drawImage(f.tile, 0, 0); b.append(c);
+    c.width = f.w; c.height = f.h; c.getContext('2d').drawImage(f.tile, 0, 0); b.append(c, Object.assign(document.createElement('b'), { textContent: i + 1 }));
     b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Fabric ${i + 1}`); b.title = on ? 'Leave out of the quilts' : 'Put back';
     b.onclick = () => toggle(i); return b;
   }));
@@ -106,16 +111,16 @@ $('fabdone').onclick = () => { $('fabrics').hidden = true; scrollTo(0, 0); };
 // ---------- favorites ----------
 // A favorite remembers everything that makes the picture: photo, frames, pattern, mix, background, size
 const photoKey = () => st.src ? hash(st.src) : 'sample';
-const heartKey = () => JSON.stringify([photoKey(), hash(JSON.stringify(st.frames)), st.id, chosen[st.id] || design(st.id).set || '', st.seed, bg(), st.want, st.scale]);
+const heartKey = () => JSON.stringify([photoKey(), st.stock, hash(JSON.stringify(st.frames)), st.id, chosen[st.id] || design(st.id).set || '', st.seed, bg(), st.want, st.scale]);
 const hearted = () => { const k = heartKey(); return hearts.findIndex(h => h.key === k); };
 function heartButton() { const on = hearted() >= 0; $('heart').setAttribute('aria-pressed', on); $('heart').textContent = on ? '♥ Saved' : '♡ Save'; }
 $('heart').onclick = async () => {
   const i = hearted(), photo = photoKey(); stale = true;
   if (i >= 0) hearts.splice(i, 1);
   else {
-    const c = document.createElement('canvas'), q = build(st.id, F, st.seed, bg(), st.want);
+    const c = document.createElement('canvas'), q = made(st.id);
     drawQuilt(c, q, F, bg(), Math.min(230, 258 * q.W / q.H), st.scale, 2);
-    hearts.unshift({ key: heartKey(), photo, frames: st.frames, id: st.id, set: chosen[st.id], seed: st.seed, bg: bg(), want: st.want, scale: st.scale, pic: c.toDataURL('image/jpeg', .85) });
+    hearts.unshift({ key: heartKey(), photo, frames: st.frames, id: st.id, set: chosen[st.id], seed: st.seed, bg: bg(), want: st.want, scale: st.scale, stock: st.stock, layout: { f: q.P.map(p => p.f), sets: q.sets, rolls: q.rolls }, pic: c.toDataURL('image/jpeg', .85) });
   }
   heartButton(); $('msg').textContent = i >= 0 ? '' : 'Saved. Find it under Favorites, above all quilts.';
   try {
@@ -131,7 +136,7 @@ async function openHeart(h) {
     photo = toCanvas(await loadImg(src || SAMPLE_PHOTO)); st.src = src; undo = []; guessed = false;
   }
   if (h.set) chosen[h.id] = h.set;
-  Object.assign(st, { frames: h.frames, id: h.id, seed: h.seed, seeds: [], bg: h.bg, want: h.want, scale: h.scale }); $('scale').value = h.scale;
+  Object.assign(st, { frames: h.frames, id: h.id, seed: h.seed, seeds: [], bg: h.bg, want: h.want, scale: h.scale, stock: h.stock || 'jelly', fixed: h.layout ? { key: h.key, ...h.layout } : null }); $('scale').value = h.scale;
   refresh(); go(h.id);
 }
 
@@ -139,11 +144,11 @@ const KINDS = [['All', null], ['Stars', 'star'], ['Classic blocks', 'classic'], 
 let kind = null, ideas = [];
 const thumbs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { thumbs.unobserve(e.target); thumb(e.target); } }), { rootMargin: '600px' });
 function thumb(b) {   // drawn only when it comes near the screen
-  const q = build(b.dataset.id, F, st.seed, bg(), st.want), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
+  const q = made(b.dataset.id), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
   drawQuilt(c, q, F, bg(), w, st.scale, dpr()); c.style.width = w + 'px';
 }
 function gallery() {
-  const place = new Map(), fits = new Set(DESIGNS.filter(d => fit(d, st.want)).map(d => d.id)), out = DESIGNS.length - fits.size;
+  const place = new Map(), fits = new Set(DESIGNS.filter(d => fit(d, st.want)).map(d => d.id)), usual = DESIGNS.filter(usable).length, out = usual - fits.size;
   ranks.filter(r => fits.has(r.id)).forEach((r, i) => place.set(r.id, i));
   const word = $('find-name').value.trim().toLowerCase(), level = $('level').value, need = $('need-bg').value;
   const pass = d => fits.has(d.id) && (!word || `${d.name} ${d.note}`.toLowerCase().includes(word)) && (!level || d.level === level) && (!need || !!d.bg === (need === 'yes'));
@@ -182,7 +187,7 @@ function extras(q) {
   return [...q.plan.by].reduce((s, [f, n]) => s + Math.max(0, n - Math.max(roll.filter(i => i === kept[f]).length, all.length > ROLL ? 1 : 0) * q.rolls), 0);
 }
 const wholeLeft = q => q.rolls * ROLL - q.plan.used + extras(q);
-const rollText = q => { const n = extras(q); return `${q.plan.used} of ${q.rolls * ROLL}${q.rolls > 1 ? ` (${q.rolls} rolls)` : ''}${n ? `, ${n} to buy` : ''}`; };
+const rollText = q => { const n = extras(q); return `${q.plan.used} of ${q.rolls * ROLL}${q.rolls > 1 ? ` (${pl(q.rolls, STOCK.pack)})` : ''}${n ? `, ${n} to buy` : ''}`; };
 function fitNote(q) {
   if (!st.want) return '';
   const off = [st.want[0] - q.W, st.want[1] - q.H], t = [];
@@ -205,35 +210,35 @@ function setSize(want) {
   if (want && !DESIGNS.some(d => fit(d, want))) { $('sizemsg').textContent = 'That is too small for these patterns.'; return; }
   $('sizemsg').textContent = ''; st.want = want; recolor();
 }
-function ownSize() {
+function typedSize() {
   const v = ['wide', 'high'].map(i => parseFloat($(i).value) / factor());
   if (v.some(x => !(x > 0))) return;
   if (v.some(x => x > 120.5)) { $('sizemsg').textContent = `The largest side can be ${Math.round(120 * factor())} ${st.unit}.`; return; }
   setSize(v.map(x => Math.max(1, Math.round(x))));
 }
 $('preset').onchange = e => { if (e.target.value === 'own') $('wide').focus(); else setSize(PRESETS[e.target.value][1]); };
-$('wide').onchange = $('high').onchange = ownSize;
+$('wide').onchange = $('high').onchange = typedSize;
 $('turn').onclick = () => { if (st.want) setSize([st.want[1], st.want[0]]); };
 $('unit').onchange = e => { st.unit = e.target.value; setSize(st.want); };
 
 function show() {
-  const d = design(st.id), ok = ranks.filter(r => fit(design(r.id), st.want)), i = ok.findIndex(r => r.id === st.id), q = build(st.id, F, st.seed, bg(), st.want);
+  const d = design(st.id), ok = ranks.filter(r => fit(design(r.id), st.want)), i = ok.findIndex(r => r.id === st.id), q = made(st.id);
   const box = document.querySelector('.wall').clientWidth, w = Math.min(box, 820 * q.W / q.H);
   drawQuilt($('big'), q, F, bg(), w, st.scale, dpr()); if (!st.flat) quiltLook($('big'), q); $('big').style.width = w + 'px';
   $('look').textContent = st.flat ? 'Show it quilted' : 'Show it flat'; heartButton();
   $('big').setAttribute('aria-label', `${d.name} quilt made from your fabrics`);
   $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of ${ok.length}`;
   $('name').textContent = d.name; $('why').textContent = ok[i].why; $('note').textContent = d.note;
-  $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], ['Strips you cut', rollText(q)], ['Strips left whole', wholeLeft(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], [`${STOCK.unit[0].toUpperCase() + STOCK.unit.slice(1)}s you cut`, rollText(q)], ['Left whole', wholeLeft(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('bgbox').hidden = !q.back; $('fitnote').textContent = fitNote(q); $('back').hidden = !st.seeds.length; sizeForm(q);
   $('bgs').replaceChildren(...BACKS.map(([n, h]) => {
-    const b = document.createElement('button'), c = document.createElement('canvas'), t = build(st.id, F, st.seed, h, st.want);
+    const b = document.createElement('button'), c = document.createElement('canvas'), t = made(st.id, h);
     drawQuilt(c, t, F, h, Math.min(72, 90 * t.W / t.H), st.scale, dpr()); b.append(c, n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b;
   }));
   $('bgown').value = bg();
   $('setbox').hidden = !d.sets; $('set').replaceChildren(...(d.sets || []).map(k => new Option(SETTINGS[k], k))); if (d.sets) $('set').value = d.set;
   const n = extras(q);
-  $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${pl(n, 'strip')} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
+  $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${things(n)} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
   if (!$('sew').hidden) instructions(d, q);
 }
 
@@ -244,15 +249,15 @@ function instructions(d, q) {
   const s = SEW[d.id], text = sewSteps(d.id, q, !!st.want), need = supplies(q), bgc = q.back ? bgCuts(q) : [], prints = q.P.filter(p => p.f >= 0), n = extras(q);
   $('sewname').textContent = `How to sew ${d.name}`;
   $('need').replaceChildren(...[
-    ['Jelly roll', `${pl(q.plan.used, 'strip')} 2½ × 42 in${q.rolls > 1 ? `, from ${q.rolls} rolls` : ''}${n ? `. ${n} of them you need to buy` : ''}`],
+    [STOCK.name, `${things(q.plan.used)} ${STOCK.size}${q.rolls > 1 ? `, from ${pl(q.rolls, STOCK.pack)}` : ''}${n ? `. ${n} of them you need to buy` : ''}`],
     ...(q.back ? [[d.bg ? 'Background' : 'Border', `${yards(q.back)} yd`]] : []),
     ['Binding', `${yards(need.bindYd)} yd, ${need.bind} strips 2½ in wide`],
     ['Backing', `${yards(need.back)} yd of 42 in wide fabric`],
     ['Batting', `${need.batting[0]} × ${need.batting[1]} in`]].map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b }))));
 
-  const line = c => el('li', {}, `${cutName(c)}${c[1] > WOF ? ', join strips to get this length' : ''}`);
+  const line = c => el('li', {}, `${cutName(c)}${c[1] > BOLT ? ', join strips to get this length' : ''}`);
   const fromRoll = text.cuts ? text.cuts.map(t => el('li', { textContent: t })) : text.setCut ? ['Sew whole strips into sets first, then cut:', text.setCut].map(t => el('li', { textContent: t })) : groups(prints).map(line);
-  $('cutlist').replaceChildren(el('div', {}, el('h4', { textContent: 'From the jelly roll' }), el('ul', {}, ...fromRoll)), ...(q.back ? [el('div', {}, el('h4', { textContent: d.bg ? 'From the background fabric' : 'From the border fabric' }), el('ul', {}, ...bgc.map(line)))] : []));
+  $('cutlist').replaceChildren(el('div', {}, el('h4', { textContent: `From the ${STOCK.unit}s` }), el('ul', {}, ...fromRoll)), ...(q.back ? [el('div', {}, el('h4', { textContent: d.bg ? 'From the background fabric' : 'From the border fabric' }), el('ul', {}, ...bgc.map(line)))] : []));
 
   // block diagram: the same pieces, pulled apart
   let [x, y, w, h, cap] = (typeof s.block === 'function' ? s.block(q) : s.block) || [q.inner[0] / 2 - 7, q.inner[1] / 2 - 7, 14, 14, 'The center of the quilt'];
@@ -264,15 +269,19 @@ function instructions(d, q) {
   drawQuilt($('block'), part, F, bg(), bw, st.scale, dpr(), w > 16 ? .25 : .16); $('block').style.width = bw + 'px';
   $('block').setAttribute('aria-label', cap); $('blockcap').textContent = cap;
 
-  $('steps').replaceChildren(...text.steps.map(t => el('li', { textContent: t })));
+  const used = new Set();
+  $('steps').replaceChildren(...text.steps.map(t => { const li = el('li', { innerHTML: figure(t, used) }); li.append(t); return li; }));
   $('sets').hidden = !s.sets;
-  if (s.sets) $('setlist').replaceChildren(el('h3', { textContent: s.sets }), el('div', { className: q.sets.length > 2 ? 'sets' : 'sets long' }, ...q.sets.map((a, i) => el('div', {}, ...(q.sets.length > 1 ? [el('span', { textContent: `Set ${i + 1}` })] : []), ...a.map(chip)))));
-  $('least').textContent = q.plan.min < q.plan.used ? `This layout cuts into ${pl(q.plan.used, 'strip')}, because every fabric needs its own. If you mix the prints freely, ${q.plan.min} would be enough.` : '';
+  if (s.sets) $('setlist').replaceChildren(el('h3', { textContent: s.sets }), el('div', { className: q.sets.length > 2 ? 'sets' : 'sets long' }, ...q.sets.map((a, i) => el('div', {}, ...(q.sets.length > 1 ? [el('span', { textContent: `Set ${i + 1}` })] : []), ...a.map(i => el('span', { className: 'num1' }, chip(i), el('b', { textContent: numbers[i] })))))), ...(SLICES[d.id] ? [el('div', { className: 'diagram one', innerHTML: setDiagram(q.sets[0].length, SLICES[d.id]) }), el('p', { className: 'fine', textContent: `Cut every set like this, across all its strips. The numbers are inches.` })] : []));
+  $('least').textContent = q.plan.min < q.plan.used ? `This layout cuts into ${things(q.plan.used)}, because every fabric needs its own. If you mix the prints freely, ${q.plan.min} would be enough.` : '';
   $('byfabric').hidden = !!s.sets;
+  $('byfabric').className = STOCK.rows > 1 ? 'small' : '';
   if (!s.sets) $('fablist').replaceChildren(...F.map((_, i) => [i, groups(prints.filter(p => p.f === i))]).filter(([, g]) => g.length).map(([i, g]) => {
-    const c = q.plan.by.get(i);
-    return el('li', {}, chip(i), el('span', {}, el('b', { textContent: `${c} ${plural(c, 'strip', 'strips')}: ` }), g.map(cutName).join(', ')));
+    const own = q.plan.strips.filter(s => s.f === i);
+    return el('li', {}, chip(i), el('div', {}, el('b', { textContent: `${numbers[i]}` }), ` ${things(own.length)}: ${g.map(cutName).join(', ')}`, ...own.map(s => el('div', { className: 'diagram', innerHTML: cutDiagram(s) }))));
   }));
+  const mw = Math.min($('mapbox').clientWidth, 1000, 1100 * q.W / q.H); $('map').style.width = mw + 'px';
+  drawMap($('map'), q, d, F, bg(), mw, st.scale, numbers, 2);
 }
 
 function drawPhoto() {
@@ -330,23 +339,23 @@ async function deliver(cv, filename, say) {
   } catch (e) { say(e?.name === 'AbortError' ? '' : 'The picture was not saved. Please try again.'); }
 }
 $('save').onclick = () => {
-  const c = document.createElement('canvas'), q = build(st.id, F, st.seed, bg(), st.want);
+  const c = document.createElement('canvas'), q = made(st.id);
   drawQuilt(c, q, F, bg(), 1600, st.scale, 1); if (!st.flat) quiltLook(c, q);
   deliver(c, `quilt-${st.id}.jpg`, t => { $('msg').textContent = t; });
 };
 $('share').onclick = async () => {
-  const cv = await sharePicture(ideas.map(d => ({ name: d.name, q: build(d.id, F, st.seed, bg(), st.want) })), F, bg(), st.scale);
+  const cv = await sharePicture(ideas.map(d => ({ name: d.name, q: made(d.id) })), F, bg(), st.scale);
   deliver(cv, 'my-fabrics-quilts.jpg', t => { $('sharemsg').textContent = t; });
 };
+$('stock').onchange = e => { st.stock = e.target.value; st.want = null; refresh(); };
 $('look').onclick = () => { st.flat = !st.flat; show(); store.set(); };
 $('bgown').onchange = e => { st.bg = e.target.value; recolor(); };
 // Printing (and "Save as PDF" in the print window) works on a regular website, not inside claude.ai
 if (!window.claude) document.querySelectorAll('#save,.print').forEach(b => { b.hidden = false; });
 document.querySelectorAll('.print').forEach(b => { b.onclick = () => print(); });
-let wasOpen = false;
 let wasFlat = false;   // paper gets the flat picture, it is easier to sew from
-addEventListener('beforeprint', () => { wasFlat = st.flat; if (open) { st.flat = true; $('sew').hidden = false; show(); } wasOpen = $('byfabric').open; $('byfabric').open = true; document.title = `${$('name').textContent} quilt, QuiltFlow`; });
-addEventListener('afterprint', () => { if (open) { st.flat = wasFlat; show(); } $('byfabric').open = wasOpen; document.title = 'QuiltFlow'; });
+addEventListener('beforeprint', () => { wasFlat = st.flat; if (open) { st.flat = true; $('sew').hidden = false; show(); } document.title = `${$('name').textContent} quilt, QuiltFlow`; });
+addEventListener('afterprint', () => { if (open) { st.flat = wasFlat; show(); } document.title = 'QuiltFlow'; });
 window.claude?.use?.('downloads').then(d => { downloads = d; $('save').hidden = !d; $('share').hidden = !d || !ideas.length; }).catch(() => {});
 
 let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW && F.length) { lastW = innerWidth; clearTimeout(st.t); st.t = setTimeout(() => { delete st.t; render(); drawPhoto(); }, 200); } });
@@ -357,7 +366,10 @@ let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== la
     if (!old?.frames) throw 0;
     photo = toCanvas(await loadImg(old.src || SAMPLE_PHOTO)); Object.assign(chosen, old.sets); Object.assign(st, old, { sets: chosen }); $('scale').value = st.scale; refresh();
   } catch { await openPhoto(SAMPLE_PHOTO, false); }
+  const own = document.documentElement.dataset.stock;   // pages for one kind of fabric, see tools/pages.js
+  if (own && own !== st.stock) { st.stock = own; refresh(); }
   route();
-  hearts = await vault.get('hearts').catch(() => null) || []; if (hearts.length) { stale = true; if (open) heartButton(); else render(); }
+  hearts = await vault.get('hearts').catch(() => null) || []; hearts.forEach(h => { if (!h.stock) { h.stock = 'jelly'; const k = JSON.parse(h.key); k.splice(1, 0, 'jelly'); h.key = JSON.stringify(k); } });   // saved before other precuts were added
+  if (hearts.length) { stale = true; if (open) heartButton(); else render(); }
 })();
 }

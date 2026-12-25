@@ -20,7 +20,7 @@ Steps go in order, and each one can go live on its own. Size: S small, M medium,
 - [x] The page shows strips you cut, strips left whole, and the fewest strips possible
 - [x] One inch of every strip is kept for trimming the ends
 - [x] Written steps are compared with the drawn pieces: automatically for block patterns and the hand-written ones with fixed blocks
-- [ ] Read through one pattern of each other kind by eye, step by step (S)
+- [x] Read through one pattern of each other kind by eye, step by step (S)
 
 ## 2. Photo, then quilts
 
@@ -41,23 +41,23 @@ Steps go in order, and each one can go live on its own. Size: S small, M medium,
 - [x] A picture to share: one fabric collection, several quilts (M)
 - [x] Check fabric detection on shop pictures of real collections: 30 of 30 fabrics found in two of them, the name plates were skipped
 - [ ] Check fabric detection on real phone photos, when they arrive (M)
-- [ ] Pick a first background that suits warm collections better, navy wins too often (S)
+- [x] Pick a first background that suits warm collections better, navy wins too often (S)
 
 ## 4. Instructions you can sew from
 
-- [ ] Numbered fabrics, the same number everywhere (S)
-- [ ] Cutting diagram for every strip, drawn from the cutting plan (M)
-- [ ] Map of the quilt with fabric numbers (M)
-- [ ] Small drawings and pressing directions for the steps (L)
-- [ ] Print layout checked on Letter and A4 (M)
+- [x] Numbered fabrics, the same number everywhere (S)
+- [x] Cutting diagram for every strip, drawn from the cutting plan (M)
+- [x] Map of the quilt with fabric numbers (M)
+- [x] Small drawings and pressing directions for the steps (L)
+- [x] Print layout checked on Letter and A4 (M)
 
 **Done when** the printout is enough to sew the quilt without the site.
 
 ## 5. More people, more fabrics
 
-- [ ] Layouts that stay the same after site updates, needed before saved quilts can be shared (S)
-- [ ] Pages for common searches, such as "jelly roll quilt generator" (M)
-- [ ] Charm Pack, Layer Cake and Fat Quarter, one at a time (L)
+- [x] Layouts that stay the same after site updates, needed before saved quilts can be shared (S)
+- [x] Pages for common searches, such as "jelly roll quilt generator" (M)
+- [x] Charm Pack, Layer Cake and Fat Quarter, one at a time (L)
 
 ## Waiting
 
@@ -76,4 +76,4 @@ Good ideas from the audit that add screens and choices. Each one waits until peo
 Nothing here blocks the steps above.
 
 - [ ] Phone photos of 3 to 5 real fabric sets, for step 3
-- [ ] One trial block sewn from the instructions, after step 4
+- [ ] One trial block sewn from the instructions, step 4 is ready

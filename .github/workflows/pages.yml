@@ -28,8 +28,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check every pattern
         run: node --test tests/*.test.js
+      - name: Build the pages
+        run: node tools/pages.js
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: jelly-roll-quilts
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
