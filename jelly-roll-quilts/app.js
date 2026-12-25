@@ -269,11 +269,15 @@ function instructions(d, q) {
   drawQuilt($('block'), part, F, bg(), bw, st.scale, dpr(), w > 16 ? .25 : .16); $('block').style.width = bw + 'px';
   $('block').setAttribute('aria-label', cap); $('blockcap').textContent = cap;
 
+  $('least').textContent = q.plan.min < q.plan.used ? `This layout cuts into ${things(q.plan.used)}, because every fabric needs its own. If you mix the prints freely, ${q.plan.min} would be enough.` : '';
+  const locked = till.locked(); $('paybox').hidden = !locked; $('full').hidden = locked;
+  document.querySelectorAll('.print').forEach(b => { b.hidden = locked || !!window.claude; });
+  if (locked) return;
+
   const used = new Set();
   $('steps').replaceChildren(...text.steps.map(t => { const li = el('li', { innerHTML: figure(t, used) }); li.append(t); return li; }));
   $('sets').hidden = !s.sets;
   if (s.sets) $('setlist').replaceChildren(el('h3', { textContent: s.sets }), el('div', { className: q.sets.length > 2 ? 'sets' : 'sets long' }, ...q.sets.map((a, i) => el('div', {}, ...(q.sets.length > 1 ? [el('span', { textContent: `Set ${i + 1}` })] : []), ...a.map(i => el('span', { className: 'num1' }, chip(i), el('b', { textContent: numbers[i] })))))), ...(SLICES[d.id] ? [el('div', { className: 'diagram one', innerHTML: setDiagram(q.sets[0].length, SLICES[d.id]) }), el('p', { className: 'fine', textContent: `Cut every set like this, across all its strips. The numbers are inches.` })] : []));
-  $('least').textContent = q.plan.min < q.plan.used ? `This layout cuts into ${things(q.plan.used)}, because every fabric needs its own. If you mix the prints freely, ${q.plan.min} would be enough.` : '';
   $('byfabric').hidden = !!s.sets;
   $('byfabric').className = STOCK.rows > 1 ? 'small' : '';
   if (!s.sets) $('fablist').replaceChildren(...F.map((_, i) => [i, groups(prints.filter(p => p.f === i))]).filter(([, g]) => g.length).map(([i, g]) => {
@@ -350,8 +354,28 @@ $('share').onclick = async () => {
 $('stock').onchange = e => { st.stock = e.target.value; st.want = null; refresh(); };
 $('look').onclick = () => { st.flat = !st.flat; show(); store.set(); };
 $('bgown').onchange = e => { st.bg = e.target.value; recolor(); };
+// ---------- buying the sewing patterns, see pay.js ----------
+$('buy').textContent = `Unlock all patterns, ${PAY.price}`; $('buy').href = PAY.link;
+$('paytext').textContent = `Pay once and open the full instructions for all ${DESIGNS.length} quilts, in any size and with any fabrics: a cutting diagram for every fabric, a numbered map of the quilt, sewing steps with pictures, and printing or PDF.`;
+$('buy').onclick = () => { store.set(); try { localStorage.setItem('quiltflow-buy', st.id); } catch { /* storage is blocked */ } };
+function unlocked() { $('sew').hidden = false; show(); $('paymsg').textContent = ''; $('msg').textContent = 'Thank you! All sewing patterns are open in this browser.'; $('sew').scrollIntoView(); $('sewname').focus({ preventScroll: true }); }
+$('keyform').onsubmit = async e => {
+  e.preventDefault(); if (!$('key').value.trim()) return;
+  $('paymsg').textContent = 'Checking the key…';
+  try { if (await till.unlock($('key').value)) unlocked(); else $('paymsg').textContent = 'This key does not work. Please copy it again from the email.'; }
+  catch { $('paymsg').textContent = 'The key could not be checked right now. Please try again in a minute.'; }
+};
+// Back from the checkout: open the same quilt and unlock it
+async function afterPayment(token) {
+  let id = null; try { id = localStorage.getItem('quiltflow-buy'); } catch { /* storage is blocked */ }
+  go(DESIGNS.some(d => d.id === id) && fit(design(id), st.want) ? id : st.id, false); $('sew').hidden = false; show();
+  if (!till.locked()) { unlocked(); return; }
+  $('paytitle').textContent = 'Thank you for your purchase!'; $('buy').parentNode.hidden = true; $('havekey').open = true; $('paybox').scrollIntoView({ block: 'center' });
+  if (token) { $('paymsg').textContent = 'Opening your patterns…'; if (await till.claim(token)) { unlocked(); return; } }
+  $('paymsg').textContent = 'Your key is in the email with the receipt. Paste it here once.';
+}
 // Printing (and "Save as PDF" in the print window) works on a regular website, not inside claude.ai
-if (!window.claude) document.querySelectorAll('#save,.print').forEach(b => { b.hidden = false; });
+if (!window.claude) $('save').hidden = false;
 document.querySelectorAll('.print').forEach(b => { b.onclick = () => print(); });
 let wasFlat = false;   // paper gets the flat picture, it is easier to sew from
 addEventListener('beforeprint', () => { wasFlat = st.flat; if (open) { st.flat = true; $('sew').hidden = false; show(); } document.title = `${$('name').textContent} quilt, QuiltFlow`; });
@@ -361,6 +385,8 @@ window.claude?.use?.('downloads').then(d => { downloads = d; $('save').hidden = 
 let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW && F.length) { lastW = innerWidth; clearTimeout(st.t); st.t = setTimeout(() => { delete st.t; render(); drawPhoto(); }, 200); } });
 
 (async () => {
+  const back = new URLSearchParams(location.search), paid = till.on() && (back.has('paid') || back.has('customer_session_token'));
+  if (paid) try { history.replaceState(null, '', location.pathname); } catch { /* not allowed in some frames */ }   // the token must not stay in the address
   const old = store.get();
   try {
     if (!old?.frames) throw 0;
@@ -368,7 +394,7 @@ let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== la
   } catch { await openPhoto(SAMPLE_PHOTO, false); }
   const own = document.documentElement.dataset.stock;   // pages for one kind of fabric, see tools/pages.js
   if (own && own !== st.stock) { st.stock = own; refresh(); }
-  route();
+  if (paid) afterPayment(back.get('customer_session_token')); else { route(); till.recheck().then(() => { if (open && !$('sew').hidden && till.locked()) show(); }); }
   hearts = await vault.get('hearts').catch(() => null) || []; hearts.forEach(h => { if (!h.stock) { h.stock = 'jelly'; const k = JSON.parse(h.key); k.splice(1, 0, 'jelly'); h.key = JSON.stringify(k); } });   // saved before other precuts were added
   if (hearts.length) { stale = true; if (open) heartButton(); else render(); }
 })();

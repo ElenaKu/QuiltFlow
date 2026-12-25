@@ -23,7 +23,7 @@ button:disabled{opacity:.45;cursor:default}
 .hero{padding-block:10px 22px}.hero>p{font-size:18px;margin:8px 0 14px}a{color:var(--head)}.hero h1{max-width:24ch}
 .mine .hero h1,.mine .hero>p,.mine .hero>.btn{display:none}
 .bar{display:flex;align-items:center;gap:10px;padding-block:4px 18px;justify-content:space-between}
-#name:focus{outline:none}
+#name:focus,#sewname:focus{outline:none}
 .show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start;padding-bottom:44px}
 .wall{display:grid;place-items:center}
 #big{display:block;max-width:100%;box-shadow:0 2px 3px #0003,0 14px 34px #0004;border-radius:2px}
@@ -64,10 +64,11 @@ summary{cursor:pointer;font-weight:600;min-height:44px;padding-top:10px}details{
 .diagram{margin-top:5px}.diagram svg{display:block;width:100%}.small .diagram svg{max-width:190px}.small .diagram{display:inline-block;width:190px;margin-right:10px}.diagram.one{max-width:560px;margin-top:20px}.diagram .piece{fill:#fff;stroke:#163f40}.diagram .left{fill:#d9d4c8;stroke:#b9b2a3}svg text{font:12px 'Golos Text',sans-serif;text-anchor:middle;fill:#222}svg .over{font-weight:600}svg .a{fill:#e2b9a8;stroke:#7c4a3a}svg .b{fill:#a9bfb6;stroke:#3f5a52}svg .plain{fill:#fff;stroke:#777}svg .none{fill:none;stroke:#7c4a3a}svg .cut{stroke:#111;stroke-width:1.5;stroke-dasharray:5 3}svg .sew{stroke:#b84f39;stroke-width:2;stroke-dasharray:3 2}svg .go{stroke:#163f40;stroke-width:2}svg .tip{fill:#163f40}
 #steps li::after{content:'';display:block;clear:both}#steps svg{float:right;width:min(196px,42%);margin:2px 0 6px 18px;background:light-dark(#fff,#f3f0e8);border-radius:8px;padding:4px}#map{display:block;max-width:100%}.num1{display:flex;gap:6px;align-items:center;margin-bottom:3px}.num1 canvas{flex:1;min-width:0}.kind select{padding:6px 12px;min-height:44px;max-width:100%}#sw b{display:none}#palquilt #sw b{display:block;position:absolute;right:0;bottom:0;padding:0 4px;background:#fffd;color:#111;font-size:12px;line-height:16px;border-top-left-radius:5px}#fablist canvas{width:46px;height:46px;object-fit:cover;border-radius:4px;flex:none}
 .onpaper{display:none}
+#paybox{margin-top:36px;padding:24px;background:var(--soft);border-radius:12px;max-width:72ch}#paybox p{margin:8px 0 18px}#paybox details{margin-top:12px}#paybox #paymsg{margin:8px 0 0;min-height:24px}#paytitle{margin-top:0!important}#paytitle:focus{outline:none}#key{font:16px "Golos Text",sans-serif;border:1px solid var(--mut);border-radius:10px;background:var(--bg);color:var(--ink);flex:1;min-width:min(260px,100%);min-height:44px;padding:8px 12px}
 @page{margin:14mm}
 @media print{
 :root,:root[data-theme]{color-scheme:light!important;--bg:#fff;--ink:#000;--mut:#444;--line:#bbb}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-body{font-size:11pt;line-height:1.4}.in{padding:0;max-width:none}.top,.bar,.info .row,#look,#bgbox,.info details,#home,.print,#msg,.tag,summary{display:none!important}.onpaper{display:block}
+body{font-size:11pt;line-height:1.4}.in{padding:0;max-width:none}.top,.bar,.info .row,#look,#bgbox,.info details,#home,.print,#paybox,#msg,.tag,summary{display:none!important}.onpaper{display:block}
 .show{padding:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10mm}.facts,.facts dt{color:#000;border-color:#bbb}.facts{grid-template-columns:minmax(0,1fr)}.info h2{font-size:22pt}
 #big{box-shadow:none;max-height:120mm;width:auto!important}#sew{padding:0}#sewname{font-size:17pt;margin-top:8mm}#sew h3{font-size:13pt;margin:6mm 0 3mm;break-after:avoid}#sew .lead{margin:2mm 0}
 #need{grid-template-columns:repeat(3,minmax(0,1fr));padding-block:3mm;gap:3mm 6mm}#sew .cut{grid-template-columns:minmax(0,1fr) 62mm;gap:8mm}#block{width:62mm!important}#sew figure{margin-top:6mm}
@@ -119,17 +120,24 @@ body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
   </div>
 </div></div>
 <section id="sew" hidden><div class="in">
-  <div class="row sewhead"><h2 id="sewname"></h2><button class="print" hidden>Print or save PDF</button></div>
+  <div class="row sewhead"><h2 id="sewname" tabindex="-1"></h2><button class="print" hidden>Print or save PDF</button></div>
   <p class="lead">Sew with ¼ in seams, right sides together. All cut sizes already include the seams.</p>
   <h3>What you need</h3><dl id="need"></dl><p class="fine" id="least"></p>
   <div class="cut"><div><h3>Cut</h3><div id="cutlist"></div></div>
     <figure id="blockbox"><canvas id="block" role="img"></canvas><figcaption id="blockcap"></figcaption></figure></div>
+  <div id="paybox" hidden><h3 id="paytitle" tabindex="-1">Get the full sewing pattern</h3>
+    <p id="paytext"></p>
+    <div class="row"><a class="btn hot" id="buy">Buy</a></div>
+    <details id="havekey"><summary>I already have a key</summary><form class="row" id="keyform"><input id="key" autocomplete="off" spellcheck="false" placeholder="Key from your email" aria-label="Key from your email"><button>Unlock</button></form></details>
+    <p id="paymsg" role="status"></p></div>
+  <div id="full">
   <div id="sets"><div id="setlist"></div></div>
   <div id="byfabric"><h3>Cutting diagram</h3><p class="lead">Every fabric has the number from the map below. The lengths are in inches, every row is 2½ in wide, and the gray part is left over.</p><ul id="fablist"></ul></div>
   <div id="mapwrap"><h3>Map of the quilt</h3><p class="lead">The numbers are your fabrics. Lay the pieces out like this before you sew. If you shuffle or change fabrics, the map changes too.</p><div id="mapbox"><canvas id="map" role="img" aria-label="Map of the quilt with fabric numbers"></canvas></div></div>
   <h3>Sew the top</h3><ol id="steps"></ol>
   <h3>Finish the quilt</h3><p class="body">Layer the backing, batting and top. Baste, then quilt by hand or machine. Trim the edges even. Join the binding strips, fold them in half along the length, sew them around the edge and stitch the fold down on the other side.</p>
+  </div>
 </div></section>
 </main>
-<script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="families.js"></script><script src="guide.js"></script><script src="ideas.js"></script><script src="app.js"></script>
+<script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="families.js"></script><script src="guide.js"></script><script src="ideas.js"></script><script src="pay.js"></script><script src="app.js"></script>
 </body></html>

@@ -4,11 +4,17 @@ Upload a photo of the fabrics in a Jelly Roll, Charm Pack, Layer Cake or Fat Qua
 
 Site: https://elenaku.github.io/QuiltFlow/ (updates after every push to `main`, once the tests pass)
 
-Everything runs in the browser. There is no server or API key, and photos are not uploaded anywhere.
+Everything runs in the browser. There is no server or secret key, and photos are not uploaded anywhere. Once payments are on, the only thing sent is the buyer's license key, to Polar.
 
 ## Run locally
 
 Open `index.html` in a browser, or run `npx serve .`
+
+## Payments
+
+The gallery, sizes, backgrounds, yardage and cutting list are free. The rest of the sewing pattern can be sold: one payment opens every pattern. Polar takes the payment and emails a license key, and the site checks that key in the browser. `pay.js` lists the setup steps.
+
+The site is static and its code is public, so this is a polite lock, not a strong one.
 
 ## Tests
 
@@ -22,6 +28,7 @@ Open `index.html` in a browser, or run `npx serve .`
 - `sew.js`: sewing instructions (`SEW`), cutting lists and yardage
 - `guide.js`: cutting diagrams, the numbered map of the quilt and the small pictures for the steps
 - `ideas.js`: quilted look, picture to share, favorites kept in the browser
+- `pay.js`: selling the sewing patterns through Polar. Off until `link` and `org` are filled in
 - `app.js`: interface
 - `calculator.js`: fabric amounts for the calculator page
 - `../tools/pages.js`: builds the published site in `_site`: the app, one page for each kind of fabric, the calculator and the sitemap. The workflow runs it before publishing
