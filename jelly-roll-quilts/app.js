@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id);
-const st = { frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in' };
+const st = { sets: chosen, frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in' };
 let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false;
 
 const store = { get() { try { return JSON.parse(localStorage.getItem('quiltflow')); } catch { return null; } }, set() { try { localStorage.setItem('quiltflow', JSON.stringify(st)); } catch { /* storage is full or blocked */ } } };
@@ -63,27 +63,42 @@ function recolor() {
   document.querySelector('.show').hidden = $('variants').hidden = !ok;
   store.set(); if (!ok) return;
   ranks = rate(F, bg());
-  if (!st.id || !fit(DESIGNS.find(d => d.id === st.id), st.want)) st.id = ranks.find(r => fit(DESIGNS.find(d => d.id === r.id), st.want)).id;
+  if (!st.id || !fit(design(st.id), st.want)) st.id = ranks.find(r => fit(design(r.id), st.want)).id;
   sizeForm();
   gallery(); show();
 }
 
-const FILTERS = [['All', () => true], ['Easy to sew', d => /easy/i.test(d.level)], ['Jelly roll only', d => !d.bg], ['With background', d => d.bg]];
-let filter = 0;
+const KINDS = [['All', null], ['Stars', 'star'], ['Classic blocks', 'classic'], ['Pictures', 'pic'], ['Log cabins', 'log'], ['Strips', 'strip'], ['Squares', 'square'], ['Triangles', 'tri'], ['One big motif', 'big']];
+let kind = null;
+const thumbs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { thumbs.unobserve(e.target); thumb(e.target); } }), { rootMargin: '600px' });
+function thumb(b) {   // drawn only when it comes near the screen
+  const q = build(b.dataset.id, F, st.seed, bg(), st.want), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
+  drawQuilt(c, q, F, bg(), w, st.scale, dpr()); c.style.width = w + 'px';
+}
 function gallery() {
-  const fits = d => !!fit(d, st.want), list = ranks.map(r => ({ r, d: DESIGNS.find(x => x.id === r.id) })).filter(({ d }) => fits(d)).map((o, i) => ({ ...o, i })).filter(({ d }) => FILTERS[filter][1](d)), out = DESIGNS.filter(d => !fits(d)).length;
-  $('many').textContent = `${pl(DESIGNS.length - out, 'quilt')} ${st.want ? 'in this size' : 'from these fabrics'}`;
+  const place = new Map(), fits = new Set(DESIGNS.filter(d => fit(d, st.want)).map(d => d.id)), out = DESIGNS.length - fits.size;
+  ranks.filter(r => fits.has(r.id)).forEach((r, i) => place.set(r.id, i));
+  const word = $('find-name').value.trim().toLowerCase(), level = $('level').value, need = $('need-bg').value;
+  const pass = d => fits.has(d.id) && (!word || `${d.name} ${d.note}`.toLowerCase().includes(word)) && (!level || d.level === level) && (!need || !!d.bg === (need === 'yes'));
+  const list = ranks.map(r => ({ r, d: design(r.id) })).filter(({ d }) => pass(d)), shown = list.filter(({ d }) => !kind || d.kind === kind);
+  $('many').textContent = `${pl(fits.size, 'quilt')} ${st.want ? 'in this size' : 'from these fabrics'}`;
   $('toosmall').textContent = out ? `${pl(out, 'pattern')} ${out === 1 ? 'needs' : 'need'} more room than this size gives.` : '';
-  $('filters').replaceChildren(...FILTERS.map(([n, f], k) => { const b = document.createElement('button'); b.textContent = `${n} (${DESIGNS.filter(d => f(d) && fits(d)).length})`; b.setAttribute('aria-pressed', k === filter); b.onclick = () => { filter = k; gallery(); show(); $('filters').children[k].focus(); }; return b; }));
-  $('grid').replaceChildren(...list.map(({ r, i, d }) => {
-    const b = document.createElement('button'); b.dataset.id = r.id;
-    b.innerHTML = `<span class="pic"><canvas></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Also good.' : 'Best choice.'}</i> ` : ''}${r.why}</small>`;
-    const q = build(r.id, F, st.seed, bg(), st.want), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
-    drawQuilt(c, q, F, bg(), w, st.scale, dpr()); c.style.width = w + 'px';
+  $('filters').replaceChildren(...KINDS.map(([n, k], i) => { const b = document.createElement('button'); b.textContent = `${n} (${k ? list.filter(o => o.d.kind === k).length : list.length})`; b.setAttribute('aria-pressed', k === kind); b.onclick = () => { kind = k; gallery(); mark(); $('filters').children[i].focus(); }; return b; }));
+  $('nothing').hidden = shown.length > 0;
+  thumbs.disconnect();
+  $('grid').replaceChildren(...shown.map(({ r, d }) => {
+    const b = document.createElement('button'), i = place.get(r.id); b.dataset.id = r.id;
+    b.innerHTML = `<span class="pic"><canvas width="1" height="1"></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Also good.' : 'Best choice.'}</i> ` : ''}${d.note} <span class="lvl">${d.level}.</span></small>`;
     b.onclick = () => { st.id = r.id; show(); store.set(); document.querySelector('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
-    return b;
+    thumbs.observe(b); return b;
   }));
 }
+const mark = () => document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));
+$('find-name').oninput = $('level').onchange = $('need-bg').onchange = () => { gallery(); mark(); };
+$('surprise').onclick = () => {
+  const all = [...document.querySelectorAll('#grid button')].filter(b => b.dataset.id !== st.id); if (all.length) all[Math.random() * all.length | 0].click();
+};
+$('set').onchange = e => { chosen[st.id] = e.target.value; recolor(); };
 
 const sizeText = q => `${inch(Math.round(q.W * 2) / 2)} × ${inch(Math.round(q.H * 2) / 2)} in (${cm(q.W)} × ${cm(q.H)} cm)`;
 // Strips the quilt really uses; a small project needs only a part of one roll
@@ -128,7 +143,7 @@ $('turn').onclick = () => { if (st.want) setSize([st.want[1], st.want[0]]); };
 $('unit').onchange = e => { st.unit = e.target.value; setSize(st.want); };
 
 function show() {
-  const d = DESIGNS.find(x => x.id === st.id), ok = ranks.filter(r => fit(DESIGNS.find(x => x.id === r.id), st.want)), i = ok.findIndex(r => r.id === st.id), q = build(st.id, F, st.seed, bg(), st.want);
+  const d = design(st.id), ok = ranks.filter(r => fit(design(r.id), st.want)), i = ok.findIndex(r => r.id === st.id), q = build(st.id, F, st.seed, bg(), st.want);
   const box = document.querySelector('.wall').clientWidth, w = Math.min(box, 820 * q.W / q.H);
   drawQuilt($('big'), q, F, bg(), w, st.scale, dpr()); $('big').style.width = w + 'px';
   $('big').setAttribute('aria-label', `${d.name} quilt made from your fabrics`);
@@ -137,10 +152,11 @@ function show() {
   $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], ['Jelly roll', rollText(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('bgbox').hidden = !q.back; $('fitnote').textContent = fitNote(q); $('back').disabled = !st.seeds.length;
   $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
+  $('setbox').hidden = !d.sets; $('set').replaceChildren(...(d.sets || []).map(k => new Option(SETTINGS[k], k))); if (d.sets) $('set').value = d.set;
   const n = extras(q);
   $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${n} ${plural(n, 'strip', 'strips')} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
   instructions(d, q);
-  document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));
+  mark();
 }
 
 // ---------- sewing instructions ----------
@@ -161,7 +177,7 @@ function instructions(d, q) {
   $('cutlist').replaceChildren(el('div', {}, el('h4', { textContent: 'From the jelly roll' }), el('ul', {}, ...fromRoll)), ...(q.back ? [el('div', {}, el('h4', { textContent: d.bg ? 'From the background fabric' : 'From the border fabric' }), el('ul', {}, ...bgc.map(line)))] : []));
 
   // block diagram: the same pieces, pulled apart
-  let [x, y, w, h, cap] = s.block || [q.inner[0] / 2 - 7, q.inner[1] / 2 - 7, 14, 14, 'The center of the quilt'];
+  let [x, y, w, h, cap] = (typeof s.block === 'function' ? s.block(q) : s.block) || [q.inner[0] / 2 - 7, q.inner[1] / 2 - 7, 14, 14, 'The center of the quilt'];
   if (x < 0) { w += 2 * x; x = 0; } if (y < 0) { h += 2 * y; y = 0; }
   if (x + w > q.inner[0] || y + h > q.inner[1]) { w = Math.min(w, q.inner[0] - x); h = Math.min(h, q.inner[1] - y); if (!/^One/.test(cap)) cap = 'A part of the quilt, up close'; }
   x += q.off[0]; y += q.off[1];
@@ -225,7 +241,7 @@ addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classLi
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); take(e.dataTransfer.files[0]); });
 
 $('save').onclick = async () => {
-  const d = DESIGNS.find(x => x.id === st.id), c = document.createElement('canvas');
+  const d = design(st.id), c = document.createElement('canvas');
   drawQuilt(c, build(st.id, F, st.seed, bg(), st.want), F, bg(), 1600, st.scale, 1);
   const filename = `quilt-${d.id}.jpg`, data = await new Promise(r => c.toBlob(r, 'image/jpeg', .92));
   if (!downloads) {   // a regular website, outside claude.ai
@@ -249,7 +265,7 @@ let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== la
   const old = store.get();
   try {
     if (!old?.frames) throw 0;
-    photo = toCanvas(await loadImg(old.src || SAMPLE_PHOTO)); Object.assign(st, old); $('scale').value = st.scale; refresh();
+    photo = toCanvas(await loadImg(old.src || SAMPLE_PHOTO)); Object.assign(chosen, old.sets); Object.assign(st, old, { sets: chosen }); $('scale').value = st.scale; refresh();
   } catch { await openPhoto(SAMPLE_PHOTO, false); }
 })();
 }

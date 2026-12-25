@@ -1,5 +1,5 @@
 // Sewing instructions for the selected quilt. Counts come from the same pieces that are drawn.
-// block: the part of the quilt shown as a diagram [x, y, w, h, caption]; steps(v): how to sew it, where v holds
+// block: the part of the quilt shown as a diagram [x, y, w, h, caption], or a function of the quilt that returns it; steps(v): how to sew it, where v holds
 // nx, ny: blocks across and down; n: blocks in all; W, H: size without the outer border; sets: number of strip sets
 const pl = (k, one, many = one + 's') => `${k} ${k === 1 ? one : many}`;
 const FLIP = 'Lay a 2½ in square on the end of the strip, right sides together, and sew corner to corner across the square. Trim ¼ in outside the seam and press the corner open.';
@@ -55,8 +55,8 @@ function supplies(q) {
   return { bind, bindYd: quarter(bind * 2.5 / 36), batting: [Math.ceil(a), Math.ceil(b)], back: quarter(Math.min(Math.ceil(a / WOF) * b, Math.ceil(b / WOF) * a) / 36) };
 }
 function sewSteps(id, q, custom) {
-  const [nx, ny] = q.n, v = { nx, ny, n: nx * ny, W: q.inner[0], H: q.inner[1], custom, per: q.per, dark: q.dark, sets: q.sets?.length, strips: q.sets?.[0].length }, s = SEW[id];
-  const steps = s.steps(v), b = q.border, plain = DESIGNS.find(d => d.id === id).bg ? 'background' : 'border';
+  const [nx, ny] = q.n, v = { nx, ny, n: nx * ny, W: q.inner[0], H: q.inner[1], custom, per: q.per, dark: q.dark, sets: q.sets?.length, strips: q.sets?.[0].length, q }, s = SEW[id];
+  const steps = s.steps(v), b = q.border, plain = design(id).bg ? 'background' : 'border';
   if (b) steps.push(`Border: ${[b.bx && `sew ${inch(b.bx + .5)} in wide ${plain} strips to the left and right`, b.by && `sew ${inch(b.by + .5)} in wide ${plain} strips to the top and bottom`].filter(Boolean).join(', then ')}. This brings the top to ${inch(q.W)} × ${inch(q.H)} in finished.`);
   return { steps, cuts: s.cuts?.(v), setCut: s.setCut?.(v) };
 }

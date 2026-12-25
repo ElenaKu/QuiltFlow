@@ -91,12 +91,14 @@ function makeFabrics(photo, frames) {
 let shortage = false;      // set when the strips run out, so build() adds another roll
 function cutter(strips, r) {
   const left = strips.map(f => ({ f, len: WOF }));
-  return (len, avoid = []) => {
+  const take = (len, avoid = []) => {
     const ok = left.filter(s => s.len >= len), good = ok.filter(s => !avoid.includes(s.f)), list = good.length ? good : ok;
     if (!list.length) { shortage = true; return strips[0]; }
     const top = list.reduce((m, s) => Math.max(m, s.len), 0), near = list.filter(s => s.len >= top - 12);
     const s = near[r() * near.length | 0]; s.len -= len; return s.f;
   };
+  take.fits = len => left.some(s => s.len >= len);
+  return take;
 }
 // n equal pieces, at most `per` from one strip, spread over as many strips as possible
 function bag(strips, n, per, r) {
@@ -130,7 +132,7 @@ const DESIGNS = [
       const light = cutter(rest.slice(-16 * k), r), dark = cutter(rest.slice(0, 22 * k), r), mid = cutter(c, r), P = [], jobs = [];
       for (let by = 0; by < ny; by++) for (let bx = 0; bx < nx; bx++) {
         // the light side is top left of the center; the blocks are turned so equal corners meet
-        const fx = bx % 2, fy = by % 2;
+        const t = this.turn ? this.turn(bx, by, nx, ny) : [[0, 1], [3, 2]][by % 2][bx % 2], fx = t === 1 || t === 2, fy = t > 1;
         const add = (x, y, w, h, take) => { const [X, Y, A, B] = fx ? (fy ? [10 - x - w, 10 - y - h, w, h] : [10 - y - h, x, h, w]) : (fy ? [y, 10 - x - w, h, w] : [x, y, w, h]), q = R(bx * 10 + X, by * 10 + Y, A, B, 0); P.push(q); jobs.push({ q, take, b: by * nx + bx }); };
         add(4, 4, 2, 2, mid);
         add(4, 2, 2, 2, light); add(2, 2, 2, 4, light); add(2, 6, 4, 2, dark); add(6, 2, 2, 6, dark);
@@ -373,8 +375,14 @@ const DESIGNS = [
     } },
 ];
 
+// Patterns made of blocks can be set in several ways; chosen holds the user's choice for each id
+const chosen = {};
+const resolve = D => D.layout ? { ...D, ...D.layout(D.sets?.includes(chosen[D.id]) ? chosen[D.id] : D.set) } : D;
+const design = id => resolve(DESIGNS.find(d => d.id === id));
+
 // How many repeats fit the wanted size [W, H]; null when not even the smallest version fits
 function fit(D, want) {
+  D = resolve(D);
   if (!want) return D.std;
   if (D.id === 'spiral') { const k = Math.floor((Math.min(...want) - 2) / 4); return k < 1 ? null : [k, Math.trunc((want[1] - want[0]) / 2) * 2]; }
   const n = [0, 1].map(i => Math.floor((want[i] - D.base[i]) / D.unit[i])), min = D.min || [1, 1];
@@ -419,9 +427,9 @@ const bestBack = F => BACKS.map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 
 const bestBuild = new Map();   // rolls needed, so that a redraw does not search again
 // want: finished size [W, H] in inches, or null for the pattern's own size. Returns null when the pattern does not fit.
 function build(id, F, seed, bgHex, want) {
-  const D = DESIGNS.find(d => d.id === id), n = fit(D, want);
+  const D = design(id), n = fit(D, want);
   if (!n) return null;
-  const key = [id, F.length, want].join(); let rolls = bestBuild.get(key) || 1, q;
+  const key = [id, D.set, F.length, want].join(); let rolls = bestBuild.get(key) || 1, q;
   for (; ; rolls++) { shortage = false; q = D.make(stripsOf(F, rolls), F, rng(seed * 7919 + DESIGNS.indexOf(D)), hexLab(bgHex), ...n, !!want); if (!shortage || rolls >= 30) break; }
   bestBuild.set(key, rolls);
   q.rolls = rolls; q.n = n; q.W ??= n[0] * D.unit[0] + D.base[0]; q.H ??= n[1] * D.unit[1] + D.base[1];
@@ -478,7 +486,26 @@ function rate(F, bgHex) {
     spools: [.3 + .28 * pop + .18 * con, `${popTxt} ${darks > 9 ? 'There are enough dark strips for the spools.' : 'There are few dark strips, so some spools will look light.'}`],
     spiral: [.34 + .18 * val + .28 * many, hues > 3 ? 'The colors flow outward in wide bands.' : 'With few color groups, the bands will be broad and calm.'],
   };
-  return DESIGNS.map(d => ({ id: d.id, score: res[d.id][0], why: res[d.id][1] })).sort((a, b) => b.score - a.score);
+  const greens = S.filter(f => F[f].C >= 18 && F[f].hue > 95 && F[f].hue < 175).length / S.length;
+  const all = DESIGNS.map(D => {
+    const d = resolve(D), r = res[d.id];
+    if (r) return { d, score: r[0], why: r[1] };
+    if (d.turn) return { d, score: res.log[0] - .02, why: con > .75 ? `With ${T}, the light and dark sides show clearly.` : `With ${T}, the contrast is low and the pattern will look soft.` };
+    if (d.tone === 'color') return { d, score: .28 + .22 * val + .32 * many - .1 * big, why: hues > 3 ? 'There are enough colors for the pattern to show.' : 'There are few color groups, so the pattern will look quiet.' };
+    if (d.tone === 'light' || d.tone === 'dl') return { d, score: .3 + .44 * con - (d.unit[0] < 3 ? .1 * big : 0), why: con > .75 ? 'Light and dark fabrics differ enough for the pattern to show.' : 'Light and dark fabrics are close, so the pattern will look soft.' };
+    if (!d.bg) return { d, score: .44 + .12 * many + .1 * big, why: 'It works with any mix of fabrics.' };
+    const fits = d.theme === 'red' ? reds : d.theme === 'green' ? greens : 0;
+    const theme = !d.theme ? '' : fits > .12 ? (d.theme === 'red' ? 'The reds and pinks suit it.' : 'The green fabrics suit it.') : '';
+    return { d, score: .3 + .4 * pop - .08 * big + .04 * many + (fits > .12 ? .07 : 0), why: `${popTxt} ${theme || bigTxt}` };
+  }).sort((a, b) => b.score - a.score);
+  // Keep the top of the list varied: each pattern of the same kind already listed costs a little
+  const out = [], seen = {};
+  while (all.length) {
+    let best = 0, top = -9;
+    all.forEach((a, i) => { const s = a.score - .035 * (seen[a.d.kind] || 0); if (s > top) { top = s; best = i; } });
+    const [a] = all.splice(best, 1); seen[a.d.kind] = (seen[a.d.kind] || 0) + 1; out.push({ id: a.d.id, score: a.score, why: a.why });
+  }
+  return out;
 }
 
 // ---------- drawing ----------
