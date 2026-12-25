@@ -39,7 +39,9 @@ Steps go in order, and each one can go live on its own. Size: S small, M medium,
 - [x] The chosen quilt on several backgrounds, as small pictures (S)
 - [x] A finished look with quilting texture (M)
 - [x] A picture to share: one fabric collection, several quilts (M)
+- [x] Check fabric detection on shop pictures of real collections: 30 of 30 fabrics found in two of them, the name plates were skipped
 - [ ] Check fabric detection on real phone photos, when they arrive (M)
+- [ ] Pick a first background that suits warm collections better, navy wins too often (S)
 
 ## 4. Instructions you can sew from
 
