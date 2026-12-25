@@ -1,7 +1,7 @@
 {
 const $ = id => document.getElementById(id);
 const st = { sets: chosen, frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in' };
-let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false;
+let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false, open = false, stale = true, homeY = 0;
 
 const store = { get() { try { return JSON.parse(localStorage.getItem('quiltflow')); } catch { return null; } }, set() { try { localStorage.setItem('quiltflow', JSON.stringify(st)); } catch { /* storage is full or blocked */ } } };
 const plural = (n, one, many) => n === 1 ? one : many;
@@ -32,8 +32,9 @@ async function openPhoto(src, own) {
 function refresh() {
   all = makeFabrics(photo, st.frames);
   $('count').textContent = `${all.length} ${plural(all.length, 'fabric', 'fabrics')}`;
-  const s = $('status'); s.textContent = guessed ? 'Could not see the gaps between fabrics, so the photo was split into a grid. ' : `${st.src ? 'Your photo:' : `${SAMPLE_NAME}:`} ${all.length} ${plural(all.length, 'fabric', 'fabrics')}. `;
-  const a = document.createElement('a'); a.href = '#fabrics'; a.textContent = guessed ? 'Fix the frames' : 'Check them'; s.append(a);
+  $('status').textContent = `${st.src ? 'Your' : `${SAMPLE_NAME}:`} ${all.length} ${plural(all.length, 'fabric', 'fabrics')}`;
+  $('check').textContent = guessed ? 'The gaps between fabrics were hard to see. Please check the frames' : 'Something is not a fabric?';
+  document.body.classList.toggle('mine', !!st.src); $('sample').hidden = $('again').hidden = !st.src;
   $('undo').disabled = !undo.length;
   drawPhoto(); palette(); recolor();
 }
@@ -48,8 +49,7 @@ function palette() {
     b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Fabric ${i + 1}`); b.title = on ? 'Leave out of the quilts' : 'Put back';
     b.onclick = () => toggle(i); return b;
   }));
-  $('used').textContent = F.length === all.length ? `Using all ${all.length} ${plural(all.length, 'fabric', 'fabrics')}` : `Using ${F.length} of ${all.length} fabrics`;
-  $('all').hidden = F.length === all.length;
+  const on = F.length === all.length; $('used').textContent = on ? '' : `Using ${F.length} of ${all.length}.`; $('all').hidden = on;
 }
 const lacking = () => all.length ? stripsOf(all).filter(i => st.frames[i].off).length : 0;   // strips of the roll that were left out
 function toggle(i) {
@@ -60,13 +60,46 @@ function toggle(i) {
 
 function recolor() {
   const ok = F.length > 0;
-  document.querySelector('.show').hidden = $('variants').hidden = !ok;
+  $('variants').hidden = !ok; if (!ok) go(null);
   store.set(); if (!ok) return;
   ranks = rate(F, bg());
   if (!st.id || !fit(design(st.id), st.want)) st.id = ranks.find(r => fit(design(r.id), st.want)).id;
-  sizeForm();
-  gallery(); show();
+  render();
 }
+// Only the page on screen is drawn; the gallery is drawn again when it comes back
+function render() {
+  stale = true;
+  if (open) show(); else { gallery(); stale = false; }
+}
+
+// ---------- two pages: the gallery and one quilt (#quilt/<id>) ----------
+function go(id, push = true) {
+  if (push) try { history[open && id ? 'replaceState' : 'pushState'](null, '', id ? `#quilt/${id}` : '#'); } catch { /* not allowed in some frames */ }
+  if (!open && id) homeY = scrollY;
+  const was = open; open = !!id;
+  $('home').hidden = open; $('quilt').hidden = !open; $(open ? 'palquilt' : 'palhome').append($('pal'));
+  if (open) {
+    if (id !== st.id || !was) $('sew').hidden = true;
+    st.id = id; show(); store.set(); scrollTo(0, 0); $('name').focus({ preventScroll: true });
+  } else {
+    if (stale) render(); drawPhoto(); mark(); scrollTo(0, homeY); document.querySelector(`#grid [data-id="${st.id}"]`)?.focus({ preventScroll: true });
+  }
+}
+function route() {
+  const id = decodeURIComponent(location.hash).match(/^#quilt\/([\w-]+)$/)?.[1], d = id && DESIGNS.find(d => d.id === id);
+  if (d && F.length && fit(d, st.want)) { if (!open || st.id !== id) go(id, false); } else if (open) go(null, false);
+}
+addEventListener('popstate', route);
+$('logo').onclick = e => { e.preventDefault(); if (open) go(null); scrollTo(0, 0); };
+$('home-back').onclick = () => go(null);
+$('next').onclick = () => {   // the next quilt of the group that was picked in the gallery
+  if (stale) { gallery(); stale = false; }
+  const ids = [...document.querySelectorAll('#grid button')].map(b => b.dataset.id); if (ids.length) go(ids[(ids.indexOf(st.id) + 1) % ids.length]);
+};
+$('pattern').onclick = () => { $('sew').hidden = false; show(); $('sew').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+$('anysize').onclick = () => setSize(null);
+$('check').onclick = e => { e.preventDefault(); if (open) go(null); $('fabrics').hidden = false; drawPhoto(); $('fabrics').scrollIntoView(); };
+$('fabdone').onclick = () => { $('fabrics').hidden = true; scrollTo(0, 0); };
 
 const KINDS = [['All', null], ['Stars', 'star'], ['Classic blocks', 'classic'], ['Pictures', 'pic'], ['Log cabins', 'log'], ['Strips', 'strip'], ['Squares', 'square'], ['Triangles', 'tri'], ['One big motif', 'big']];
 let kind = null;
@@ -82,22 +115,21 @@ function gallery() {
   const pass = d => fits.has(d.id) && (!word || `${d.name} ${d.note}`.toLowerCase().includes(word)) && (!level || d.level === level) && (!need || !!d.bg === (need === 'yes'));
   const list = ranks.map(r => ({ r, d: design(r.id) })).filter(({ d }) => pass(d)), shown = list.filter(({ d }) => !kind || d.kind === kind);
   $('many').textContent = `${pl(fits.size, 'quilt')} ${st.want ? 'in this size' : 'from these fabrics'}`;
+  $('anysize').hidden = !st.want;
   $('toosmall').textContent = out ? `${pl(out, 'pattern')} ${out === 1 ? 'needs' : 'need'} more room than this size gives.` : '';
-  $('filters').replaceChildren(...KINDS.map(([n, k], i) => { const b = document.createElement('button'); b.textContent = `${n} (${k ? list.filter(o => o.d.kind === k).length : list.length})`; b.setAttribute('aria-pressed', k === kind); b.onclick = () => { kind = k; gallery(); mark(); $('filters').children[i].focus(); }; return b; }));
+  const kinds = KINDS.filter(([, k]) => !k || k === kind || list.some(o => o.d.kind === k));
+  $('filters').replaceChildren(...kinds.map(([n, k]) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-pressed', k === kind); b.onclick = () => { kind = k; gallery(); mark(); [...$('filters').children].find(c => c.textContent === n)?.focus(); }; return b; }));
   $('nothing').hidden = shown.length > 0;
-  thumbs.disconnect();
+  thumbs.disconnect(); $('lack').textContent = '';
   $('grid').replaceChildren(...shown.map(({ r, d }) => {
     const b = document.createElement('button'), i = place.get(r.id); b.dataset.id = r.id;
     b.innerHTML = `<span class="pic"><canvas width="1" height="1"></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Also good.' : 'Best choice.'}</i> ` : ''}${d.note} <span class="lvl">${d.level}.</span></small>`;
-    b.onclick = () => { st.id = r.id; show(); store.set(); document.querySelector('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+    b.onclick = () => go(r.id);
     thumbs.observe(b); return b;
   }));
 }
 const mark = () => document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));
 $('find-name').oninput = $('level').onchange = $('need-bg').onchange = () => { gallery(); mark(); };
-$('surprise').onclick = () => {
-  const all = [...document.querySelectorAll('#grid button')].filter(b => b.dataset.id !== st.id); if (all.length) all[Math.random() * all.length | 0].click();
-};
 $('set').onchange = e => { chosen[st.id] = e.target.value; recolor(); };
 
 const sizeText = q => `${inch(Math.round(q.W * 2) / 2)} × ${inch(Math.round(q.H * 2) / 2)} in (${cm(q.W)} × ${cm(q.H)} cm)`;
@@ -121,15 +153,15 @@ function fitNote(q) {
 // ---------- size ----------
 const PRESETS = [['Pattern size', null], ['Table runner', [14, 48]], ['Placemat', [18, 14]], ['Wall hanging', [24, 30]], ['Baby quilt', [36, 48]], ['Throw', [54, 70]], ['Twin bed', [68, 88]], ['Queen bed', [90, 96]]];
 const factor = () => st.unit === 'cm' ? 2.54 : 1;
-function sizeForm() {
+function sizeForm(q) {
   const k = PRESETS.findIndex(([, s]) => String(s) === String(st.want));
   $('preset').replaceChildren(...PRESETS.map(([n, s], i) => new Option(s ? `${n}, ${s.map(v => Math.round(v * factor())).join(' × ')} ${st.unit}` : n, i)), new Option('My own size', 'own'));
   $('preset').value = k < 0 ? 'own' : k; $('unit').value = st.unit;
-  $('wide').value = st.want ? Math.round(st.want[0] * factor()) : ''; $('high').value = st.want ? Math.round(st.want[1] * factor()) : '';
+  const [w, h] = st.want || [q.W, q.H]; $('wide').value = Math.round(w * factor()); $('high').value = Math.round(h * factor());
 }
 function setSize(want) {
   if (want && !DESIGNS.some(d => fit(d, want))) { $('sizemsg').textContent = 'That is too small for these patterns.'; return; }
-  $('sizemsg').textContent = ''; st.want = want; sizeForm(); recolor();
+  $('sizemsg').textContent = ''; st.want = want; recolor();
 }
 function ownSize() {
   const v = ['wide', 'high'].map(i => parseFloat($(i).value) / factor());
@@ -150,13 +182,12 @@ function show() {
   $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of ${ok.length}`;
   $('name').textContent = d.name; $('why').textContent = ok[i].why; $('note').textContent = d.note;
   $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], ['Strips you cut', rollText(q)], ['Strips left whole', wholeLeft(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
-  $('bgbox').hidden = !q.back; $('fitnote').textContent = fitNote(q); $('back').disabled = !st.seeds.length;
+  $('bgbox').hidden = !q.back; $('fitnote').textContent = fitNote(q); $('back').hidden = !st.seeds.length; sizeForm(q);
   $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
   $('setbox').hidden = !d.sets; $('set').replaceChildren(...(d.sets || []).map(k => new Option(SETTINGS[k], k))); if (d.sets) $('set').value = d.set;
   const n = extras(q);
   $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${pl(n, 'strip')} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
-  instructions(d, q);
-  mark();
+  if (!$('sew').hidden) instructions(d, q);
 }
 
 // ---------- sewing instructions ----------
@@ -223,18 +254,19 @@ $('undo').onclick = () => { if (undo.length) { st.frames = undo.pop(); guessed =
 $('find').onclick = () => { undo.push(st.frames); detect(); refresh(); };
 $('clear').onclick = () => change(() => { st.frames = []; });
 $('all').onclick = () => { st.frames = st.frames.map(f => ({ ...f, off: false })); palette(); recolor(); };
-$('mix').onclick = () => { st.seeds.push(st.seed); st.seed = Math.max(st.seed, ...st.seeds) + 1; gallery(); show(); store.set(); };
-$('back').onclick = () => { if (st.seeds.length) { st.seed = st.seeds.pop(); gallery(); show(); store.set(); } };
-$('scale').onchange = e => { st.scale = +e.target.value; gallery(); show(); store.set(); };
+$('mix').onclick = () => { st.seeds.push(st.seed); st.seed = Math.max(st.seed, ...st.seeds) + 1; render(); store.set(); };
+$('back').onclick = () => { if (st.seeds.length) { st.seed = st.seeds.pop(); render(); store.set(); } };
+$('scale').onchange = e => { st.scale = +e.target.value; render(); store.set(); };
 $('scale').oninput = e => { st.scale = +e.target.value; show(); };
 
 async function take(file) {
   if (!file) return;
   const url = URL.createObjectURL(file);
-  try { await openPhoto(url, true); scrollTo(0, 0); } catch { $('status').textContent = 'That file did not open. Please use a JPEG, PNG or WebP image.'; }
+  try { if (open) go(null); await openPhoto(url, true); $('fabrics').hidden = true; scrollTo(0, 0); } catch { $('status').textContent = 'That file did not open. Please use a JPEG, PNG or WebP image.'; }
   URL.revokeObjectURL(url);
 }
-$('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
+document.querySelectorAll('input[type=file]').forEach(i => { i.onchange = () => { take(i.files[0]); i.value = ''; }; });
+$('sample').onclick = () => openPhoto(SAMPLE_PHOTO, false);
 addEventListener('paste', e => take([...e.clipboardData.files].find(f => f.type.startsWith('image/'))));
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
@@ -255,11 +287,11 @@ $('save').onclick = async () => {
 if (!window.claude) document.querySelectorAll('#save,.print').forEach(b => { b.hidden = false; });
 document.querySelectorAll('.print').forEach(b => { b.onclick = () => print(); });
 let wasOpen = false;
-addEventListener('beforeprint', () => { wasOpen = $('byfabric').open; $('byfabric').open = true; document.title = `${$('name').textContent} quilt, QuiltFlow`; });
+addEventListener('beforeprint', () => { if (open && $('sew').hidden) { $('sew').hidden = false; show(); } wasOpen = $('byfabric').open; $('byfabric').open = true; document.title = `${$('name').textContent} quilt, QuiltFlow`; });
 addEventListener('afterprint', () => { $('byfabric').open = wasOpen; document.title = 'QuiltFlow'; });
 window.claude?.use?.('downloads').then(d => { downloads = d; $('save').hidden = !d; }).catch(() => {});
 
-let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW && F.length) { lastW = innerWidth; clearTimeout(st.t); st.t = setTimeout(() => { delete st.t; gallery(); show(); drawPhoto(); }, 200); } });
+let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW && F.length) { lastW = innerWidth; clearTimeout(st.t); st.t = setTimeout(() => { delete st.t; render(); drawPhoto(); }, 200); } });
 
 (async () => {
   const old = store.get();
@@ -267,5 +299,6 @@ let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== la
     if (!old?.frames) throw 0;
     photo = toCanvas(await loadImg(old.src || SAMPLE_PHOTO)); Object.assign(chosen, old.sets); Object.assign(st, old, { sets: chosen }); $('scale').value = st.scale; refresh();
   } catch { await openPhoto(SAMPLE_PHOTO, false); }
+  route();
 })();
 }

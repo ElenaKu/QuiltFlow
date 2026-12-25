@@ -24,12 +24,12 @@ Steps go in order, and each one can go live on its own. Size: S small, M medium,
 
 ## 2. Photo, then quilts
 
-- [ ] First screen: one sentence, one button for the photo, and quilts right below it (M)
-- [ ] Quilts first, details later: size, background, fabrics and sewing instructions appear only after a quilt is chosen (M)
-- [ ] The browser's Back button returns to the gallery (S)
-- [ ] Light colors as the default look, readable in daylight (S)
-- [ ] One main button on the quilt page: Get sewing pattern (S)
-- [ ] The whole path works well on a phone (M)
+- [x] First screen: one sentence, one button for the photo, and quilts right below it (M)
+- [x] Quilts first, details later: size, background, fabrics and sewing instructions appear only after a quilt is chosen (M)
+- [x] The browser's Back button returns to the gallery (S)
+- [x] Light colors as the default look, readable in daylight (S)
+- [x] One main button on the quilt page: Get sewing pattern (S)
+- [x] The whole path works well on a phone (M)
 
 **Done when** a new visitor sees quilts without scrolling and needs one click to try their own photo.
 

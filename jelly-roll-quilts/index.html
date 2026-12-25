@@ -1,42 +1,45 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>QuiltFlow</title>
-<meta name="claude:search" content="Jelly roll quilt visualizer. Upload a photo of fabric swatches, and the page finds each fabric and previews 151 quilts made from them, with advice on which looks best, finished size, yardage and step-by-step sewing instructions. Click a fabric to leave it out. Browse by stars, blocks, pictures, log cabins and more, or search by name. A deep teal stage with one large quilt above a gallery of options.">
+<meta name="claude:search" content="Jelly roll quilt visualizer. Upload a photo of fabric swatches, and the page finds each fabric and previews 151 quilts made from them, with advice on which looks best, finished size, yardage and step-by-step sewing instructions. Click a fabric to leave it out. Browse by stars, blocks, pictures, log cabins and more, or search by name. A light page: fabrics on top, a gallery of quilts below, and one quilt with its sewing pattern after a click.">
 <meta name="description" content="Upload a photo of your jelly roll fabrics and preview 151 quilts made from them.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0c2024);--ink:light-dark(#10292d,#e9f2f1);--mut:light-dark(#4d6366,#a5bbbc);--line:light-dark(#cfdadb,#2b474c);--stage:#12363b;--hot:#ff6b57;--soft:light-dark(#e9f1f1,#15333a)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:light-dark(#faf8f3,#14211f);--ink:light-dark(#303936,#ece9e1);--head:light-dark(#163f40,#d5e6e1);--mut:light-dark(#5b6560,#aab6b0);--line:light-dark(#dad4c7,#37484a);--hot:#b84f39;--soft:light-dark(#f0ece4,#1e302e)}
+:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Unbounded,"Golos Text",sans-serif;font-weight:600;line-height:1.12;margin:0;text-wrap:balance}
-h1{font-size:20px}h2{font-size:clamp(25px,3.4vw,36px)}h3{font-size:16px;line-height:1.25}p{margin:0}
+h1,h2,h3,.logo{color:var(--head);font-family:Unbounded,"Golos Text",sans-serif;font-weight:600;line-height:1.12;margin:0;text-wrap:balance}
+h1{font-size:clamp(27px,4.4vw,46px)}.logo{font-size:20px;text-decoration:none}h2{font-size:clamp(25px,3.4vw,36px)}h3{font-size:16px;line-height:1.25}p{margin:0}
 .in{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
 button,.btn,select{font:500 16px/1.2 "Golos Text",system-ui,sans-serif;min-height:44px;padding:10px 16px;border-radius:22px;border:1px solid currentColor;background:none;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-.btn.hot{background:var(--hot);border-color:var(--hot);color:#2a0803;font-weight:600}
+.btn.hot,button.hot{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:600}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible,.btn:focus-within{outline:3px solid var(--hot);outline-offset:2px}
-.btn.hot:focus-within{outline-color:currentColor}
+.btn.hot:focus-within,button.hot:focus-visible{outline-color:var(--head)}
 .sr{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
-.stage{background:var(--stage);color:#f2f7f6;padding-block:14px 40px;overflow:clip}
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:22px}
-.top p{flex:1 1 220px;color:#c4d6d6}.top a{color:#fff}
-.show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+.top{display:flex;align-items:center;gap:10px 14px;padding-block:14px}.top .logo{margin-right:auto}
+.hero{padding-block:10px 22px}.hero>p{font-size:18px;margin:8px 0 14px}a{color:var(--head)}.hero h1{max-width:24ch}
+.mine .hero h1,.mine .hero>p,.mine .hero>.btn{display:none}
+.bar{display:flex;align-items:center;gap:10px;padding-block:4px 18px;justify-content:space-between}
+#name:focus{outline:none}
+.show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start;padding-bottom:44px}
 .wall{display:grid;place-items:center}
-#big{display:block;max-width:100%;box-shadow:0 2px 3px #0007,0 18px 40px #0008;border-radius:2px}
-.tag{display:inline-block;background:var(--hot);color:#2a0803;font-weight:600;font-size:14px;padding:4px 12px;border-radius:14px;margin-bottom:12px}
+#big{display:block;max-width:100%;box-shadow:0 2px 3px #0003,0 14px 34px #0004;border-radius:2px}
+.tag{display:inline-block;background:#a5b3a1;color:#1c2b28;font-weight:600;font-size:14px;padding:4px 12px;border-radius:14px;margin-bottom:12px}
 .info p{margin-top:12px;max-width:56ch}
-.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:20px 0;padding-block:16px;border-block:1px solid #ffffff33}
-.facts dt{color:#a9c3c4;font-size:14px}.facts dd{margin:0;font-weight:600;font-size:18px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:20px 0;padding-block:16px;border-block:1px solid var(--line)}
+.facts dt{color:var(--mut);font-size:14px}.facts dd{margin:0;font-weight:600;font-size:18px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .lab{display:block;font-weight:500;margin:16px 0 8px}
-.size{border:0;margin:20px 0 0;padding:0}.size legend{font-weight:600;padding:0;margin-bottom:10px}.size select{border-radius:10px;background:#0c2a2e;color:#fff;padding-inline:12px;max-width:100%}.size option{background:#fff;color:#000}.size .num{width:74px;background:#fff;color:#000}.info #sizemsg:empty,.info #fitnote:empty{display:none}.info #fitnote{margin:-8px 0 20px}
-.dots button{width:44px;padding:0;border:2px solid #ffffff55;border-radius:50%}.dots button[aria-pressed=true]{border-color:var(--hot);box-shadow:0 0 0 3px var(--hot)}
-.dots input{width:44px;height:44px;border-radius:22px;border:1px solid #ffffff88;background:none;padding:6px}
+.size{border:0;margin:20px 0 0;padding:0}.size legend{font-weight:600;padding:0;margin-bottom:10px}.size select{border-radius:10px;padding-inline:12px;max-width:100%}.size .num{width:74px}.info #sizemsg:empty,.info #fitnote:empty{display:none}.info #fitnote{margin:-8px 0 20px}
+.info details{margin-top:18px;border-bottom:1px solid var(--line);padding-bottom:6px}.info details[open]{padding-bottom:22px}
+.dots button{width:44px;padding:0;border:2px solid var(--line);border-radius:50%}.dots button[aria-pressed=true]{border-color:var(--hot);box-shadow:0 0 0 3px var(--hot)}
+.dots input{width:44px;height:44px;border-radius:22px;border:1px solid var(--mut);background:none;padding:6px}
 input[type=range]{width:min(100%,320px);height:44px;accent-color:var(--hot)}
-section{padding-block:44px}section .lead{color:var(--mut);margin:10px 0 24px;max-width:64ch}
-#filters{margin-bottom:14px}.pick{margin-bottom:28px}.pick input{font:16px "Golos Text",sans-serif;min-height:44px;padding:10px 16px;border-radius:22px;border:1px solid var(--mut);background:var(--bg);color:var(--ink);flex:1 1 220px;max-width:340px}.pick select{max-width:100%}.pick option,#set option{background:#fff;color:#000}#set{border-radius:10px;background:#0c2a2e;color:#fff;max-width:100%}.lvl{white-space:nowrap;color:var(--ink)}#filters [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+section{padding-block:36px}#variants{padding-top:6px}section .lead{color:var(--mut);margin:6px 0 14px;max-width:64ch}
+#filters{margin-bottom:4px}.pick{margin-bottom:28px}.pick input{font:16px "Golos Text",sans-serif;min-height:44px;padding:10px 16px;border-radius:22px;border:1px solid var(--mut);background:var(--bg);color:var(--ink);flex:1 1 220px;max-width:340px}.pick select{max-width:100%}.pick option,#set option{background:var(--bg);color:var(--ink)}#set{border-radius:10px;max-width:100%}.lvl{white-space:nowrap;color:var(--ink)}#filters [aria-pressed=true]{background:var(--head);color:var(--bg)}#more{margin:0 0 12px}
 #grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 24px}
 #grid button{display:grid;grid-template-rows:auto auto 1fr;gap:10px;padding:0;border:0;border-radius:6px;text-align:start;justify-content:stretch;align-items:start;font-weight:400}
 #grid .pic{display:grid;place-items:center;height:290px;background:var(--soft);border-radius:6px;padding:16px}
@@ -47,8 +50,8 @@ section{padding-block:44px}section .lead{color:var(--mut);margin:10px 0 24px;max
 .cut{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
 #photo{display:block;width:100%;border-radius:6px;background:#fff}#photo.add{touch-action:none;cursor:crosshair}
 #sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;margin:12px 0}#sw button{position:relative;padding:0;border:0;border-radius:4px;overflow:hidden;aspect-ratio:1;min-height:44px}#sw canvas{width:100%;height:100%;object-fit:cover;display:block}
-#sw [aria-pressed=false] canvas{opacity:.22}#sw [aria-pressed=false]{box-shadow:inset 0 0 0 2px #ffffff66}#sw [aria-pressed=false]::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 1.5px),var(--hot) calc(50% - 1.5px) calc(50% + 1.5px),transparent calc(50% + 1.5px))}
-.pal{margin-top:22px;padding-top:16px;border-top:1px solid #ffffff33}.pal .row{justify-content:space-between}
+#sw [aria-pressed=false] canvas{opacity:.22}#sw [aria-pressed=false]{box-shadow:inset 0 0 0 2px var(--mut)}#sw [aria-pressed=false]::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 1.5px),var(--hot) calc(50% - 1.5px) calc(50% + 1.5px),transparent calc(50% + 1.5px))}
+.pal .row{justify-content:space-between}.pal h3{font-size:16px}.pal p{font-size:15px;color:var(--mut)}#palquilt .pal{margin-top:22px}#palhome{margin-top:16px}
 .num{width:70px;min-height:44px;font:500 16px "Golos Text",sans-serif;border:1px solid var(--mut);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
 .fine{font-size:14px;color:var(--mut);margin-top:16px;max-width:64ch}
 #sew h3{margin:30px 0 12px;font-size:19px}#sew h4{margin:0 0 6px;font-size:16px}a.btn{text-decoration:none}.sewhead{justify-content:space-between}
@@ -62,42 +65,58 @@ summary{cursor:pointer;font-weight:600;min-height:44px;padding-top:10px}details{
 @page{margin:14mm}
 @media print{
 :root,:root[data-theme]{color-scheme:light!important;--bg:#fff;--ink:#000;--mut:#444;--line:#bbb}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-body{font-size:11pt;line-height:1.4}.in{padding:0;max-width:none}.top,.info .row,.size,#setbox,.pal,#bgbox,.info .lab,#scale,#variants,#fabrics,.print,#msg,.tag,summary{display:none!important}.onpaper{display:block}
-.stage{background:none;color:#000;padding:0;overflow:visible}.show{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10mm}.facts,.facts dt{color:#000;border-color:#bbb}.facts{grid-template-columns:minmax(0,1fr)}.info h2{font-size:22pt}
+body{font-size:11pt;line-height:1.4}.in{padding:0;max-width:none}.top,.bar,.info .row,.info details,#home,.print,#msg,.tag,summary{display:none!important}#byfabric summary{display:none!important}.onpaper{display:block}
+.show{padding:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10mm}.facts,.facts dt{color:#000;border-color:#bbb}.facts{grid-template-columns:minmax(0,1fr)}.info h2{font-size:22pt}
 #big{box-shadow:none;max-height:120mm;width:auto!important}#sew{padding:0}#sewname{font-size:17pt;margin-top:8mm}#sew h3{font-size:13pt;margin:6mm 0 3mm;break-after:avoid}#sew .lead{margin:2mm 0}
 #need{grid-template-columns:repeat(3,minmax(0,1fr));padding-block:3mm;gap:3mm 6mm}#sew .cut{grid-template-columns:minmax(0,1fr) 62mm;gap:8mm}#block{width:62mm!important}#sew figure{margin-top:6mm}
 #steps li{padding-bottom:2mm}#steps li,#fablist li,figure,#need,.sets>div{break-inside:avoid}.sets canvas{height:14px}.sets.long canvas{height:28px}#fablist{grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 6mm;margin-top:3mm}#fablist li{font-size:9.5pt}#fablist canvas{width:30px;height:30px}#byfabric{margin:0}
 }
-body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
-@media(max-width:640px){.show,.cut{grid-template-columns:minmax(0,1fr)}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}#grid .pic{height:210px;padding:10px}#grid h3{font-size:14px;overflow-wrap:anywhere}#grid small{font-size:14px}}
+body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
+@media(max-width:640px){#filters{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#filters button{flex:none}#palhome #sw{display:flex;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#palhome #sw button{flex:0 0 46px}.hero>p{font-size:16px}.show,.cut{grid-template-columns:minmax(0,1fr)}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}#grid .pic{height:210px;padding:10px}#grid h3{font-size:14px;overflow-wrap:anywhere}#grid small{font-size:14px}}
 </style></head><body>
-<div class="stage"><div class="in">
-  <header class="top"><h1>QuiltFlow</h1><p id="status" role="status">Preparing quilts…</p>
-    <label class="btn hot">Upload fabric photo<input class="sr" id="file" type="file" accept="image/*"></label></header>
-  <div class="show">
-    <div class="wall"><canvas id="big" role="img"></canvas></div>
-    <div class="info">
-      <span class="tag" id="tag"></span><h2 id="name"></h2><p id="why"></p><p id="note"></p>
+<header class="in top"><a class="logo" id="logo" href="#">QuiltFlow</a>
+  <button id="sample" hidden>Sample fabrics</button><label class="btn" id="again" hidden>Another photo<input class="sr" type="file" accept="image/*"></label></header>
+<main id="home">
+<div class="in hero"><h1>One jelly roll. Endless possibilities.</h1><p>Upload a photo of your fabrics and see the quilts you could make from them.</p>
+  <label class="btn hot">Upload my fabrics<input class="sr" type="file" accept="image/*"></label>
+  <div id="palhome"><div class="pal" id="pal"><div class="row"><h3 id="status" role="status">Preparing quilts…</h3><button id="all">Use all fabrics</button></div>
+    <p><span id="used"></span> Click a fabric to leave it out. <a href="#fabrics" id="check">Something is not a fabric?</a></p><div id="sw"></div><p id="lack" role="status"></p></div></div>
+</div>
+<section id="variants"><div class="in"><h2 id="many"></h2><p class="lead">The best matches for these fabrics come first. <span id="toosmall"></span> <button id="anysize" hidden>Show every size</button></p><div class="row" id="filters"></div>
+  <details id="more"><summary>Search and more filters</summary><div class="row pick"><input id="find-name" type="search" placeholder="Search: heart, chain, house…" aria-label="Search quilts"><select id="level" aria-label="Difficulty"><option value="">Any difficulty</option><option>Very easy</option><option>Easy</option><option>Medium</option><option>Hard</option></select><select id="need-bg" aria-label="Extra fabric"><option value="">With or without background</option><option value="no">Jelly roll only</option><option value="yes">With background fabric</option></select></div></details>
+  <p id="nothing" hidden>No quilt matches. Clear the search or pick another group.</p><div id="grid"></div></div></section>
+<section class="edit" id="fabrics" hidden><div class="in"><h2>Fabrics in the photo</h2><p class="lead">These frames show what was recognized as fabric. If a frame holds something else, such as a caption, click it to delete it. If a fabric was missed, add a frame yourself.</p>
+  <div class="cut"><canvas id="photo" role="img" aria-label="Photo with frames around the fabrics found"></canvas>
+  <div><h3 id="count" style="margin-bottom:16px"></h3>
+    <div class="row"><button class="hot" id="fabdone">Done</button><button id="add" aria-pressed="false">Add a frame</button><button id="undo">Undo</button><button id="find">Detect again</button><button id="clear">Delete all frames</button></div>
+    <div id="addbox" hidden><p class="lead" style="margin-bottom:12px">Drag across the photo from corner to corner. You can frame many fabrics at once and split the frame into rows and columns.</p>
+      <div class="row"><label>Rows <input class="num" id="rows" type="number" min="1" max="12" value="1"></label><label>Columns <input class="num" id="cols" type="number" min="1" max="12" value="1"></label></div></div>
+    <p class="fine">A jelly roll here means 40 strips, 2½ × 42 inches each. Cutting plans use 41 inches of every strip, so there is an inch for trimming the ends. With fewer than 40 fabrics, some strips repeat. With more, the extra ones are not used. Pattern sizes are finished sizes without borders, with ¼ inch seams already taken out. Print scale is approximate, because a thumbnail does not show the real size.</p>
+  </div></div></div></section>
+</main>
+<main id="quilt" hidden>
+<div class="in"><div class="bar"><button id="home-back">← All quilts</button><button id="next">Next idea →</button></div>
+<div class="show">
+  <div class="wall"><canvas id="big" role="img"></canvas></div>
+  <div class="info">
+    <span class="tag" id="tag"></span><h2 id="name" tabindex="-1"></h2><p id="note"></p><p id="why"></p>
+    <div class="row" style="margin-top:22px"><button class="hot" id="pattern">Get sewing pattern</button><button id="mix">Shuffle fabrics</button><button id="back" hidden>Undo shuffle</button><button id="save" hidden>Download picture</button></div>
+    <p id="msg" role="status"></p>
+    <dl class="facts" id="facts"></dl><p id="fitnote"></p>
+    <details id="adjust"><summary>Change size, colors and fabrics</summary>
       <fieldset class="size"><legend>Size you want to sew</legend>
         <div class="row"><select id="preset" aria-label="Project"></select>
           <label>Width <input class="num" id="wide" type="number" min="1" inputmode="decimal"></label><label>Height <input class="num" id="high" type="number" min="1" inputmode="decimal"></label>
           <select id="unit" aria-label="Units"><option value="in">in</option><option value="cm">cm</option></select><button id="turn">Swap</button></div>
         <p id="sizemsg" role="status"></p></fieldset>
       <div id="setbox"><label class="lab" for="set">Block arrangement</label><select id="set"></select></div>
-      <dl class="facts" id="facts"></dl><p id="fitnote"></p>
-      <div class="row"><a class="btn" href="#sew">Sewing instructions</a><button id="mix">Shuffle</button><button id="back">Previous</button><button class="print" hidden>Print or save PDF</button><button id="save" hidden>Download picture</button></div>
-      <p id="msg" role="status"></p>
-      <div class="pal"><div class="row"><h3 id="used"></h3><button id="all">Use all fabrics</button></div>
-        <p>Click a fabric to leave it out of the quilts. Click again to put it back.</p><div id="sw"></div><p id="lack" role="status"></p></div>
       <div id="bgbox"><span class="lab">Background color</span><div class="row dots" id="bgs"></div></div>
+      <div id="palquilt"></div>
       <label class="lab" for="scale">Print scale</label><input type="range" id="scale" min="2.5" max="10" step=".5" value="5">
-    </div>
+    </details>
   </div>
 </div></div>
-<section id="variants"><div class="in"><h2 id="many"></h2><p class="lead">The best matches for these fabrics come first. The order is based on lightness, color and print size. It is advice, not a rule. <span id="toosmall"></span></p><div class="row" id="filters"></div>
-  <div class="row pick"><input id="find-name" type="search" placeholder="Search: heart, chain, house…" aria-label="Search quilts"><select id="level" aria-label="Difficulty"><option value="">Any difficulty</option><option>Very easy</option><option>Easy</option><option>Medium</option><option>Hard</option></select><select id="need-bg" aria-label="Extra fabric"><option value="">With or without background</option><option value="no">Jelly roll only</option><option value="yes">With background fabric</option></select><button id="surprise">Surprise me</button></div>
-  <p id="nothing" hidden>No quilt matches. Clear the search or pick another group.</p><div id="grid"></div></div></section>
-<section id="sew"><div class="in">
+<section id="sew" hidden><div class="in">
   <div class="row sewhead"><h2 id="sewname"></h2><button class="print" hidden>Print or save PDF</button></div>
   <p class="lead">Sew with ¼ in seams, right sides together. All cut sizes already include the seams.</p>
   <h3>What you need</h3><dl id="need"></dl><p class="fine" id="least"></p>
@@ -108,13 +127,6 @@ body.drop .stage{outline:6px dashed var(--hot);outline-offset:-12px}
   <h3>Finish the quilt</h3><p class="body">Layer the backing, batting and top. Baste, then quilt by hand or machine. Trim the edges even. Join the binding strips, fold them in half along the length, sew them around the edge and stitch the fold down on the other side.</p>
   <details id="byfabric"><summary>Cutting list for each fabric</summary><h3 class="onpaper">Cutting list for each fabric</h3><p class="body">This matches the picture above. If you shuffle or change fabrics, the list changes too.</p><ul id="fablist"></ul></details>
 </div></section>
-<section class="edit" id="fabrics"><div class="in"><h2>Fabrics in the photo</h2><p class="lead">These frames show what was recognized as fabric. If a frame holds something else, such as a caption, click it to delete it. If a fabric was missed, add a frame yourself.</p>
-  <div class="cut"><canvas id="photo" role="img" aria-label="Photo with frames around the fabrics found"></canvas>
-  <div><h3 id="count" style="margin-bottom:16px"></h3>
-    <div class="row"><button id="add" aria-pressed="false">Add a frame</button><button id="undo">Undo</button><button id="find">Detect again</button><button id="clear">Delete all frames</button></div>
-    <div id="addbox" hidden><p class="lead" style="margin-bottom:12px">Drag across the photo from corner to corner. You can frame many fabrics at once and split the frame into rows and columns.</p>
-      <div class="row"><label>Rows <input class="num" id="rows" type="number" min="1" max="12" value="1"></label><label>Columns <input class="num" id="cols" type="number" min="1" max="12" value="1"></label></div></div>
-    <p class="fine">A jelly roll here means 40 strips, 2½ × 42 inches each. Cutting plans use 41 inches of every strip, so there is an inch for trimming the ends. With fewer than 40 fabrics, some strips repeat. With more, the extra ones are not used. Pattern sizes are finished sizes without borders, with ¼ inch seams already taken out. Print scale is approximate, because a thumbnail does not show the real size.</p>
-  </div></div></div></section>
+</main>
 <script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="families.js"></script><script src="app.js"></script>
 </body></html>
