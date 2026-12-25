@@ -25,6 +25,7 @@ Open `index.html` in a browser, or run `npx serve .`
 - `app.js`: interface
 - `calculator.js`: fabric amounts for the calculator page
 - `../tools/pages.js`: builds the published site in `_site`: the app, one page for each kind of fabric, the calculator and the sitemap. The workflow runs it before publishing
+- `sw.js`, `icons/`: offline copy and home screen icon, used only on the published site
 - `sample.js`: the drawn sample shown on the first visit
 
 ## Add a layout

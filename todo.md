@@ -56,6 +56,7 @@ Steps go in order, and each one can go live on its own. Size: S small, M medium,
 ## 5. More people, more fabrics
 
 - [x] Layouts that stay the same after site updates, needed before saved quilts can be shared (S)
+- [x] Phone version: camera, buttons within reach, swipe, enlarged map, home screen icon, works offline (M)
 - [x] Pages for common searches, such as "jelly roll quilt generator" (M)
 - [x] Charm Pack, Layer Cake and Fat Quarter, one at a time (L)
 
