@@ -44,5 +44,5 @@ const till = (() => {
     if (!on() || !key) return;
     try { if (!await valid(key)) { key = null; keep(null); } } catch { /* offline */ }
   }
-  return { on, locked: () => on() && !key, unlock, claim, recheck };
+  return { on, key: () => key, forget() { key = null; keep(null); }, locked: () => on() && !key, unlock, claim, recheck };
 })();

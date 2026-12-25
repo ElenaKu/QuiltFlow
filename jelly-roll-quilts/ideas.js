@@ -40,6 +40,7 @@ const vault = {
   async run(mode, fn) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('kv', mode), r = fn(t.objectStore('kv')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); },
   get(key) { return this.run('readonly', s => s.get(key)); },
   set(key, v) { return this.run('readwrite', s => s.put(v, key)); },
+  keys() { return this.run('readonly', s => s.getAllKeys()); },
   drop(key) { return this.run('readwrite', s => s.delete(key)); },
 };
 const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };

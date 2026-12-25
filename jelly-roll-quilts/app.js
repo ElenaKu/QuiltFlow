@@ -115,7 +115,7 @@ const heartKey = () => JSON.stringify([photoKey(), st.stock, hash(JSON.stringify
 const hearted = () => { const k = heartKey(); return hearts.findIndex(h => h.key === k); };
 function heartButton() { const on = hearted() >= 0; $('heart').setAttribute('aria-pressed', on); $('heart').textContent = on ? '♥ Saved' : '♡ Save'; }
 $('heart').onclick = async () => {
-  const i = hearted(), photo = photoKey(); stale = true;
+  const i = hearted(), photo = photoKey(), was = heartKey(), old = hearts[i]; stale = true;
   if (i >= 0) hearts.splice(i, 1);
   else {
     const c = document.createElement('canvas'), q = made(st.id);
@@ -126,7 +126,8 @@ $('heart').onclick = async () => {
   try {
     if (i < 0 && st.src) await vault.set('photo:' + photo, st.src);
     await vault.set('hearts', hearts);
-    if (i >= 0 && !hearts.some(h => h.photo === photo)) await vault.drop('photo:' + photo);
+    const last = !hearts.some(h => h.photo === photo); if (i >= 0 && last) await vault.drop('photo:' + photo);
+    if (account.on()) (i < 0 ? account.user() ? account.save(hearts.find(h => h.key === was)).then(() => vault.set('hearts', hearts)) : Promise.resolve() : old.synced ? account.remove(old, last) : Promise.resolve()).catch(() => { /* sent at the next visit */ });
   } catch { if (i < 0) $('msg').textContent = 'Saved until you close this page. This browser does not let the site keep it longer.'; }
 };
 async function openHeart(h) {
@@ -358,7 +359,10 @@ $('bgown').onchange = e => { st.bg = e.target.value; recolor(); };
 $('buy').textContent = `Unlock all patterns, ${PAY.price}`; $('buy').href = PAY.link;
 $('paytext').textContent = `Pay once and open the full instructions for all ${DESIGNS.length} quilts, in any size and with any fabrics: a cutting diagram for every fabric, a numbered map of the quilt, sewing steps with pictures, and printing or PDF.`;
 $('buy').onclick = () => { store.set(); try { localStorage.setItem('quiltflow-buy', st.id); } catch { /* storage is blocked */ } };
-function unlocked() { $('sew').hidden = false; show(); $('paymsg').textContent = ''; $('msg').textContent = 'Thank you! All sewing patterns are open in this browser.'; $('sew').scrollIntoView(); $('sewname').focus({ preventScroll: true }); }
+function unlocked() {
+  if (account.user()) account.syncKey().catch(() => { /* sent at the next visit */ });
+  $('sew').hidden = false; show(); $('paymsg').textContent = ''; $('msg').textContent = `Thank you! All sewing patterns are open ${account.user() ? 'on every device where you sign in' : `in this browser${account.on() ? '. Sign in to open them on your other devices too' : ''}`}.`; $('sew').scrollIntoView(); $('sewname').focus({ preventScroll: true });
+}
 $('keyform').onsubmit = async e => {
   e.preventDefault(); if (!$('key').value.trim()) return;
   $('paymsg').textContent = 'Checking the key…';
@@ -370,9 +374,50 @@ async function afterPayment(token) {
   let id = null; try { id = localStorage.getItem('quiltflow-buy'); } catch { /* storage is blocked */ }
   go(DESIGNS.some(d => d.id === id) && fit(design(id), st.want) ? id : st.id, false); $('sew').hidden = false; show();
   if (!till.locked()) { unlocked(); return; }
-  $('paytitle').textContent = 'Thank you for your purchase!'; $('buy').parentNode.hidden = true; $('havekey').open = true; $('paybox').scrollIntoView({ block: 'center' });
+  $('paytitle').textContent = 'Thank you for your purchase!'; $('paytext').hidden = $('paysign').hidden = true; $('buy').parentNode.hidden = true; $('havekey').open = true; $('paybox').scrollIntoView({ block: 'center' });
   if (token) { $('paymsg').textContent = 'Opening your patterns…'; if (await till.claim(token)) { unlocked(); return; } }
   $('paymsg').textContent = 'Your key is in the email with the receipt. Paste it here once.';
+}
+// ---------- account, see account.js ----------
+const PROVIDERS = { google: 'Google', facebook: 'Facebook' };
+$('account').hidden = !account.on(); $('paysign').hidden = !account.on();
+function who() {
+  const u = account.user(); $('account').textContent = u ? 'Account' : 'Sign in'; $('paysign').hidden = !account.on() || !!u;
+  $('whotitle').textContent = u ? 'Your account' : 'Sign in'; $('whoin').hidden = !!u; $('whoout').hidden = !u; $('whomail').textContent = u ? `You are signed in as ${u.email || u.displayName || 'a guest'}.` : '';
+}
+$('whobuttons').replaceChildren(...ACCOUNT.providers.map(p => {
+  const b = el('button', { textContent: `Continue with ${PROVIDERS[p]}` });
+  b.onclick = async () => {
+    $('whomsg').textContent = '';
+    try { await account.signIn(p); $('who').close(); }
+    catch (e) { $('whomsg').textContent = e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request' ? '' : e.code === 'auth/account-exists-with-different-credential' ? 'You signed in with another button before. Please use that one.' : e.code === 'auth/popup-blocked' ? 'The browser blocked the sign-in window. Please allow it and try again.' : 'That did not work. Please try again.'; }
+  };
+  return b;
+}));
+$('account').onclick = $('paysign').onclick = () => { who(); $('whomsg').textContent = ''; $('who').showModal(); account.load().catch(() => { $('whomsg').textContent = 'Sign-in is not available right now. Please try again later.'; }); };
+$('whoclose').onclick = () => $('who').close();
+// The account keeps its own copy, so a shared computer is left clean
+async function leave(all) {
+  hearts = all ? [] : hearts.filter(h => !h.synced); kind = null; till.forget(); who();
+  try { const keep = new Set(hearts.map(h => h.photo)); for (const k of await vault.keys()) if (k.startsWith('photo:') && !keep.has(k.slice(6))) await vault.drop(k); await vault.set('hearts', hearts); await vault.set('gone', []); } catch { /* storage is blocked */ }
+  $('who').close(); render();
+}
+$('signout').onclick = async () => { try { await account.signOut(); await leave(false); } catch { $('whomsg').textContent = 'That did not work. Please try again.'; } };
+let sure = false;
+$('erase').onclick = async () => {
+  if (!sure) { sure = true; $('erase').textContent = 'Yes, delete everything'; $('whomsg').textContent = `This deletes your favorites and their photos on every device.${till.key() ? ' Your purchase stays valid, the key is in the email from Polar.' : ''}`; return; }
+  try { await account.erase(); await leave(true); } catch { $('whomsg').textContent = 'Your account was not deleted. Please try again.'; }
+  sure = false; $('erase').textContent = 'Delete my account';
+};
+$('who').addEventListener('close', () => { sure = false; $('erase').textContent = 'Delete my account'; });
+// After a sign-in, and at every visit of someone who is signed in
+async function signedIn() {
+  who();
+  try {
+    await account.syncKey();
+    hearts = await account.sync(hearts); await vault.set('hearts', hearts);
+  } catch { $('msg').textContent = $('sharemsg').textContent = 'Your account could not be reached. It will be tried again at the next visit.'; }
+  render(); if (open) heartButton();
 }
 // Printing (and "Save as PDF" in the print window) works on a regular website, not inside claude.ai
 if (!window.claude) $('save').hidden = false;
@@ -397,5 +442,6 @@ let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== la
   if (paid) afterPayment(back.get('customer_session_token')); else { route(); till.recheck().then(() => { if (open && !$('sew').hidden && till.locked()) show(); }); }
   hearts = await vault.get('hearts').catch(() => null) || []; hearts.forEach(h => { if (!h.stock) { h.stock = 'jelly'; const k = JSON.parse(h.key); k.splice(1, 0, 'jelly'); h.key = JSON.stringify(k); } });   // saved before other precuts were added
   if (hearts.length) { stale = true; if (open) heartButton(); else render(); }
+  account.start(signedIn).catch(() => { /* offline */ });
 })();
 }

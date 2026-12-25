@@ -64,6 +64,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;padding-top:10px}details{
 .diagram{margin-top:5px}.diagram svg{display:block;width:100%}.small .diagram svg{max-width:190px}.small .diagram{display:inline-block;width:190px;margin-right:10px}.diagram.one{max-width:560px;margin-top:20px}.diagram .piece{fill:#fff;stroke:#163f40}.diagram .left{fill:#d9d4c8;stroke:#b9b2a3}svg text{font:12px 'Golos Text',sans-serif;text-anchor:middle;fill:#222}svg .over{font-weight:600}svg .a{fill:#e2b9a8;stroke:#7c4a3a}svg .b{fill:#a9bfb6;stroke:#3f5a52}svg .plain{fill:#fff;stroke:#777}svg .none{fill:none;stroke:#7c4a3a}svg .cut{stroke:#111;stroke-width:1.5;stroke-dasharray:5 3}svg .sew{stroke:#b84f39;stroke-width:2;stroke-dasharray:3 2}svg .go{stroke:#163f40;stroke-width:2}svg .tip{fill:#163f40}
 #steps li::after{content:'';display:block;clear:both}#steps svg{float:right;width:min(196px,42%);margin:2px 0 6px 18px;background:light-dark(#fff,#f3f0e8);border-radius:8px;padding:4px}#map{display:block;max-width:100%}.num1{display:flex;gap:6px;align-items:center;margin-bottom:3px}.num1 canvas{flex:1;min-width:0}.kind select{padding:6px 12px;min-height:44px;max-width:100%}#sw b{display:none}#palquilt #sw b{display:block;position:absolute;right:0;bottom:0;padding:0 4px;background:#fffd;color:#111;font-size:12px;line-height:16px;border-top-left-radius:5px}#fablist canvas{width:46px;height:46px;object-fit:cover;border-radius:4px;flex:none}
 .onpaper{display:none}
+#who{border:0;border-radius:16px;padding:24px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}#who::backdrop{background:#14211faa}#who>.row{justify-content:space-between;flex-wrap:nowrap;margin-bottom:12px}#who h2{font-size:22px}#whoclose{border-color:transparent;padding:8px}#whobuttons{display:grid;gap:10px;margin:18px 0 0}#whomail{margin-bottom:16px;overflow-wrap:anywhere}#whomsg:not(:empty){margin-top:12px}#paysign{margin-top:12px}
 #paybox{margin-top:36px;padding:24px;background:var(--soft);border-radius:12px;max-width:72ch}#paybox p{margin:8px 0 18px}#paybox details{margin-top:12px}#paybox #paymsg{margin:8px 0 0;min-height:24px}#paytitle{margin-top:0!important}#paytitle:focus{outline:none}#key{font:16px "Golos Text",sans-serif;border:1px solid var(--mut);border-radius:10px;background:var(--bg);color:var(--ink);flex:1;min-width:min(260px,100%);min-height:44px;padding:8px 12px}
 @page{margin:14mm}
 @media print{
@@ -78,7 +79,11 @@ body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
 @media(max-width:640px){.top .logo{font-size:17px}.top button,.top .btn{font-size:14px;padding:8px 12px;white-space:nowrap}#filters{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#filters button{flex:none}#palhome #sw{display:flex;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#palhome #sw button{flex:0 0 46px}.hero>p{font-size:16px}.show,.cut{grid-template-columns:minmax(0,1fr)}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}#grid .pic{height:210px;padding:10px}#grid h3{font-size:14px;overflow-wrap:anywhere}#grid small{font-size:14px}}
 </style></head><body>
 <header class="in top"><a class="logo" id="logo" href="#">QuiltFlow</a>
-  <button id="sample" hidden>Sample fabrics</button><label class="btn" id="again" hidden>Another photo<input class="sr" type="file" accept="image/*"></label></header>
+  <button id="sample" hidden>Sample fabrics</button><label class="btn" id="again" hidden>Another photo<input class="sr" type="file" accept="image/*"></label><button id="account" hidden>Sign in</button></header>
+<dialog id="who" aria-labelledby="whotitle"><div class="row"><h2 id="whotitle">Sign in</h2><button id="whoclose" aria-label="Close">✕</button></div>
+  <div id="whoin"><p>Your favorites and your purchase will open on your phone, tablet and computer.</p><div id="whobuttons"></div><p class="fine">Favorites and their photos will be stored in your account. <a href="privacy.html">Privacy</a></p></div>
+  <div id="whoout"><p id="whomail"></p><div class="row"><button id="signout">Sign out</button><button id="erase">Delete my account</button></div><p class="fine"><a href="privacy.html">Privacy</a></p></div>
+  <p id="whomsg" role="status"></p></dialog>
 <main id="home">
 <div class="in hero"><h1>One jelly roll. Endless possibilities.</h1><p>Upload a photo of your fabrics and see the quilts you could make from them.</p>
   <label class="btn hot">Upload my fabrics<input class="sr" type="file" accept="image/*"></label>
@@ -128,7 +133,7 @@ body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
   <div id="paybox" hidden><h3 id="paytitle" tabindex="-1">Get the full sewing pattern</h3>
     <p id="paytext"></p>
     <div class="row"><a class="btn hot" id="buy">Buy</a></div>
-    <details id="havekey"><summary>I already have a key</summary><form class="row" id="keyform"><input id="key" autocomplete="off" spellcheck="false" placeholder="Key from your email" aria-label="Key from your email"><button>Unlock</button></form></details>
+    <details id="havekey"><summary>I already have a key</summary><form class="row" id="keyform"><input id="key" autocomplete="off" spellcheck="false" placeholder="Key from your email" aria-label="Key from your email"><button>Unlock</button></form></details><button id="paysign" hidden>Already bought it? Sign in</button>
     <p id="paymsg" role="status"></p></div>
   <div id="full">
   <div id="sets"><div id="setlist"></div></div>
@@ -139,5 +144,5 @@ body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
   </div>
 </div></section>
 </main>
-<script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="families.js"></script><script src="guide.js"></script><script src="ideas.js"></script><script src="pay.js"></script><script src="app.js"></script>
+<script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="families.js"></script><script src="guide.js"></script><script src="ideas.js"></script><script src="pay.js"></script><script src="account.js"></script><script src="app.js"></script>
 </body></html>
