@@ -35,11 +35,11 @@ Steps go in order, and each one can go live on its own. Size: S small, M medium,
 
 ## 3. More inspiration
 
-- [ ] Heart a quilt and find it again later (S)
-- [ ] The chosen quilt on several backgrounds, as small pictures (S)
-- [ ] A finished look with quilting texture (M)
-- [ ] A picture to share: one fabric collection, several quilts (M)
-- [ ] Check fabric detection on real phone photos (M)
+- [x] Heart a quilt and find it again later (S)
+- [x] The chosen quilt on several backgrounds, as small pictures (S)
+- [x] A finished look with quilting texture (M)
+- [x] A picture to share: one fabric collection, several quilts (M)
+- [ ] Check fabric detection on real phone photos, when they arrive (M)
 
 ## 4. Instructions you can sew from
 

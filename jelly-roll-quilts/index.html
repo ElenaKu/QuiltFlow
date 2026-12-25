@@ -35,8 +35,8 @@ button:disabled{opacity:.45;cursor:default}
 .lab{display:block;font-weight:500;margin:16px 0 8px}
 .size{border:0;margin:20px 0 0;padding:0}.size legend{font-weight:600;padding:0;margin-bottom:10px}.size select{border-radius:10px;padding-inline:12px;max-width:100%}.size .num{width:74px}.info #sizemsg:empty,.info #fitnote:empty{display:none}.info #fitnote{margin:-8px 0 20px}
 .info details{margin-top:18px;border-bottom:1px solid var(--line);padding-bottom:6px}.info details[open]{padding-bottom:22px}
-.dots button{width:44px;padding:0;border:2px solid var(--line);border-radius:50%}.dots button[aria-pressed=true]{border-color:var(--hot);box-shadow:0 0 0 3px var(--hot)}
-.dots input{width:44px;height:44px;border-radius:22px;border:1px solid var(--mut);background:none;padding:6px}
+#bgbox h3{margin:22px 0 12px}#bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:12px 8px;margin-bottom:8px}#bgs button{flex-direction:column;justify-content:flex-end;gap:6px;padding:6px 2px;border-color:transparent;border-radius:8px;font-size:13px}#bgs [aria-pressed=true]{border-color:var(--hot);box-shadow:inset 0 0 0 1px var(--hot)}#bgs canvas{box-shadow:0 2px 6px #0004}
+#bgown{width:52px;height:44px;vertical-align:middle;border-radius:10px;border:1px solid var(--mut);background:none;padding:5px}#heart[aria-pressed=true]{color:var(--hot)}#look{margin-top:16px}#sharebox{margin-bottom:14px}
 input[type=range]{width:min(100%,320px);height:44px;accent-color:var(--hot)}
 section{padding-block:36px}#variants{padding-top:6px}section .lead{color:var(--mut);margin:6px 0 14px;max-width:64ch}
 #filters{margin-bottom:4px}.pick{margin-bottom:28px}.pick input{font:16px "Golos Text",sans-serif;min-height:44px;padding:10px 16px;border-radius:22px;border:1px solid var(--mut);background:var(--bg);color:var(--ink);flex:1 1 220px;max-width:340px}.pick select{max-width:100%}.pick option,#set option{background:var(--bg);color:var(--ink)}#set{border-radius:10px;max-width:100%}.lvl{white-space:nowrap;color:var(--ink)}#filters [aria-pressed=true]{background:var(--head);color:var(--bg)}#more{margin:0 0 12px}
@@ -44,7 +44,7 @@ section{padding-block:36px}#variants{padding-top:6px}section .lead{color:var(--m
 #grid button{display:grid;grid-template-rows:auto auto 1fr;gap:10px;padding:0;border:0;border-radius:6px;text-align:start;justify-content:stretch;align-items:start;font-weight:400}
 #grid .pic{display:grid;place-items:center;height:290px;background:var(--soft);border-radius:6px;padding:16px}
 #grid [aria-pressed=true] .pic{box-shadow:inset 0 0 0 4px var(--hot)}
-#grid canvas{max-width:100%;box-shadow:0 5px 14px #0005}
+#grid canvas,#grid img{max-width:100%;box-shadow:0 5px 14px #0005}
 #grid small{font-size:15px;line-height:1.45;color:var(--mut)}#grid i{font-style:normal;color:var(--ink);font-weight:600}
 .edit{background:var(--soft)}
 .cut{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
@@ -65,14 +65,14 @@ summary{cursor:pointer;font-weight:600;min-height:44px;padding-top:10px}details{
 @page{margin:14mm}
 @media print{
 :root,:root[data-theme]{color-scheme:light!important;--bg:#fff;--ink:#000;--mut:#444;--line:#bbb}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-body{font-size:11pt;line-height:1.4}.in{padding:0;max-width:none}.top,.bar,.info .row,.info details,#home,.print,#msg,.tag,summary{display:none!important}#byfabric summary{display:none!important}.onpaper{display:block}
+body{font-size:11pt;line-height:1.4}.in{padding:0;max-width:none}.top,.bar,.info .row,#look,#bgbox,.info details,#home,.print,#msg,.tag,summary{display:none!important}#byfabric summary{display:none!important}.onpaper{display:block}
 .show{padding:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10mm}.facts,.facts dt{color:#000;border-color:#bbb}.facts{grid-template-columns:minmax(0,1fr)}.info h2{font-size:22pt}
 #big{box-shadow:none;max-height:120mm;width:auto!important}#sew{padding:0}#sewname{font-size:17pt;margin-top:8mm}#sew h3{font-size:13pt;margin:6mm 0 3mm;break-after:avoid}#sew .lead{margin:2mm 0}
 #need{grid-template-columns:repeat(3,minmax(0,1fr));padding-block:3mm;gap:3mm 6mm}#sew .cut{grid-template-columns:minmax(0,1fr) 62mm;gap:8mm}#block{width:62mm!important}#sew figure{margin-top:6mm}
 #steps li{padding-bottom:2mm}#steps li,#fablist li,figure,#need,.sets>div{break-inside:avoid}.sets canvas{height:14px}.sets.long canvas{height:28px}#fablist{grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 6mm;margin-top:3mm}#fablist li{font-size:9.5pt}#fablist canvas{width:30px;height:30px}#byfabric{margin:0}
 }
 body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
-@media(max-width:640px){#filters{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#filters button{flex:none}#palhome #sw{display:flex;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#palhome #sw button{flex:0 0 46px}.hero>p{font-size:16px}.show,.cut{grid-template-columns:minmax(0,1fr)}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}#grid .pic{height:210px;padding:10px}#grid h3{font-size:14px;overflow-wrap:anywhere}#grid small{font-size:14px}}
+@media(max-width:640px){.top .logo{font-size:17px}.top button,.top .btn{font-size:14px;padding:8px 12px;white-space:nowrap}#filters{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#filters button{flex:none}#palhome #sw{display:flex;overflow-x:auto;margin-inline:-16px;padding:4px 16px}#palhome #sw button{flex:0 0 46px}.hero>p{font-size:16px}.show,.cut{grid-template-columns:minmax(0,1fr)}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}#grid .pic{height:210px;padding:10px}#grid h3{font-size:14px;overflow-wrap:anywhere}#grid small{font-size:14px}}
 </style></head><body>
 <header class="in top"><a class="logo" id="logo" href="#">QuiltFlow</a>
   <button id="sample" hidden>Sample fabrics</button><label class="btn" id="again" hidden>Another photo<input class="sr" type="file" accept="image/*"></label></header>
@@ -82,7 +82,7 @@ body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
   <div id="palhome"><div class="pal" id="pal"><div class="row"><h3 id="status" role="status">Preparing quilts…</h3><button id="all">Use all fabrics</button></div>
     <p><span id="used"></span> Click a fabric to leave it out. <a href="#fabrics" id="check">Something is not a fabric?</a></p><div id="sw"></div><p id="lack" role="status"></p></div></div>
 </div>
-<section id="variants"><div class="in"><h2 id="many"></h2><p class="lead">The best matches for these fabrics come first. <span id="toosmall"></span> <button id="anysize" hidden>Show every size</button></p><div class="row" id="filters"></div>
+<section id="variants"><div class="in"><h2 id="many"></h2><p class="lead">The best matches for these fabrics come first. <span id="toosmall"></span> <button id="anysize" hidden>Show every size</button></p><div class="row" id="sharebox"><button id="share" hidden>Picture of these ideas to share</button><span id="sharemsg" role="status"></span></div><div class="row" id="filters"></div>
   <details id="more"><summary>Search and more filters</summary><div class="row pick"><input id="find-name" type="search" placeholder="Search: heart, chain, house…" aria-label="Search quilts"><select id="level" aria-label="Difficulty"><option value="">Any difficulty</option><option>Very easy</option><option>Easy</option><option>Medium</option><option>Hard</option></select><select id="need-bg" aria-label="Extra fabric"><option value="">With or without background</option><option value="no">Jelly roll only</option><option value="yes">With background fabric</option></select></div></details>
   <p id="nothing" hidden>No quilt matches. Clear the search or pick another group.</p><div id="grid"></div></div></section>
 <section class="edit" id="fabrics" hidden><div class="in"><h2>Fabrics in the photo</h2><p class="lead">These frames show what was recognized as fabric. If a frame holds something else, such as a caption, click it to delete it. If a fabric was missed, add a frame yourself.</p>
@@ -97,20 +97,20 @@ body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
 <main id="quilt" hidden>
 <div class="in"><div class="bar"><button id="home-back">← All quilts</button><button id="next">Next idea →</button></div>
 <div class="show">
-  <div class="wall"><canvas id="big" role="img"></canvas></div>
+  <div class="wall"><canvas id="big" role="img"></canvas><button id="look"></button></div>
   <div class="info">
     <span class="tag" id="tag"></span><h2 id="name" tabindex="-1"></h2><p id="note"></p><p id="why"></p>
-    <div class="row" style="margin-top:22px"><button class="hot" id="pattern">Get sewing pattern</button><button id="mix">Shuffle fabrics</button><button id="back" hidden>Undo shuffle</button><button id="save" hidden>Download picture</button></div>
+    <div class="row" style="margin-top:22px"><button class="hot" id="pattern">Get sewing pattern</button><button id="heart" aria-pressed="false">♡ Save</button><button id="mix">Shuffle fabrics</button><button id="back" hidden>Undo shuffle</button><button id="save" hidden>Download picture</button></div>
     <p id="msg" role="status"></p>
     <dl class="facts" id="facts"></dl><p id="fitnote"></p>
-    <details id="adjust"><summary>Change size, colors and fabrics</summary>
+    <div id="bgbox"><h3>On other backgrounds</h3><div id="bgs"></div><label>Your own color <input id="bgown" type="color"></label></div>
+    <details id="adjust"><summary>Change size and fabrics</summary>
       <fieldset class="size"><legend>Size you want to sew</legend>
         <div class="row"><select id="preset" aria-label="Project"></select>
           <label>Width <input class="num" id="wide" type="number" min="1" inputmode="decimal"></label><label>Height <input class="num" id="high" type="number" min="1" inputmode="decimal"></label>
           <select id="unit" aria-label="Units"><option value="in">in</option><option value="cm">cm</option></select><button id="turn">Swap</button></div>
         <p id="sizemsg" role="status"></p></fieldset>
       <div id="setbox"><label class="lab" for="set">Block arrangement</label><select id="set"></select></div>
-      <div id="bgbox"><span class="lab">Background color</span><div class="row dots" id="bgs"></div></div>
       <div id="palquilt"></div>
       <label class="lab" for="scale">Print scale</label><input type="range" id="scale" min="2.5" max="10" step=".5" value="5">
     </details>
@@ -128,5 +128,5 @@ body.drop{outline:6px dashed var(--hot);outline-offset:-12px}
   <details id="byfabric"><summary>Cutting list for each fabric</summary><h3 class="onpaper">Cutting list for each fabric</h3><p class="body">This matches the picture above. If you shuffle or change fabrics, the list changes too.</p><ul id="fablist"></ul></details>
 </div></section>
 </main>
-<script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="families.js"></script><script src="app.js"></script>
+<script src="sample.js"></script><script src="engine.js"></script><script src="sew.js"></script><script src="families.js"></script><script src="ideas.js"></script><script src="app.js"></script>
 </body></html>

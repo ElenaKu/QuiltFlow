@@ -1,7 +1,7 @@
 {
 const $ = id => document.getElementById(id);
-const st = { sets: chosen, frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in' };
-let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false, open = false, stale = true, homeY = 0;
+const st = { sets: chosen, frames: [], id: null, seed: 1, seeds: [], bg: null, scale: 5, src: null, want: null, unit: 'in', flat: false };
+let photo, all = [], F = [], ranks = [], undo = [], adding = false, drag = null, downloads = null, guessed = false, open = false, stale = true, homeY = 0, hearts = [];
 
 const store = { get() { try { return JSON.parse(localStorage.getItem('quiltflow')); } catch { return null; } }, set() { try { localStorage.setItem('quiltflow', JSON.stringify(st)); } catch { /* storage is full or blocked */ } } };
 const plural = (n, one, many) => n === 1 ? one : many;
@@ -26,6 +26,7 @@ function detect() {
 async function openPhoto(src, own) {
   photo = toCanvas(await loadImg(src));
   st.src = own ? photo.toDataURL('image/jpeg', .88) : null;
+  if (own) photo = toCanvas(await loadImg(st.src));   // the same pixels now and after reopening, so the quilts stay the same
   undo = []; detect(); st.id = null; st.bg = null; st.seed = 1; st.seeds = []; refresh();
 }
 
@@ -93,6 +94,7 @@ addEventListener('popstate', route);
 $('logo').onclick = e => { e.preventDefault(); if (open) go(null); scrollTo(0, 0); };
 $('home-back').onclick = () => go(null);
 $('next').onclick = () => {   // the next quilt of the group that was picked in the gallery
+  if (kind === 'heart' && hearts.length) { openHeart(hearts[(hearted() + 1) % hearts.length]); return; }
   if (stale) { gallery(); stale = false; }
   const ids = [...document.querySelectorAll('#grid button')].map(b => b.dataset.id); if (ids.length) go(ids[(ids.indexOf(st.id) + 1) % ids.length]);
 };
@@ -101,8 +103,40 @@ $('anysize').onclick = () => setSize(null);
 $('check').onclick = e => { e.preventDefault(); if (open) go(null); $('fabrics').hidden = false; drawPhoto(); $('fabrics').scrollIntoView(); };
 $('fabdone').onclick = () => { $('fabrics').hidden = true; scrollTo(0, 0); };
 
+// ---------- favorites ----------
+// A favorite remembers everything that makes the picture: photo, frames, pattern, mix, background, size
+const photoKey = () => st.src ? hash(st.src) : 'sample';
+const heartKey = () => JSON.stringify([photoKey(), hash(JSON.stringify(st.frames)), st.id, chosen[st.id] || design(st.id).set || '', st.seed, bg(), st.want, st.scale]);
+const hearted = () => { const k = heartKey(); return hearts.findIndex(h => h.key === k); };
+function heartButton() { const on = hearted() >= 0; $('heart').setAttribute('aria-pressed', on); $('heart').textContent = on ? '♥ Saved' : '♡ Save'; }
+$('heart').onclick = async () => {
+  const i = hearted(), photo = photoKey(); stale = true;
+  if (i >= 0) hearts.splice(i, 1);
+  else {
+    const c = document.createElement('canvas'), q = build(st.id, F, st.seed, bg(), st.want);
+    drawQuilt(c, q, F, bg(), Math.min(230, 258 * q.W / q.H), st.scale, 2);
+    hearts.unshift({ key: heartKey(), photo, frames: st.frames, id: st.id, set: chosen[st.id], seed: st.seed, bg: bg(), want: st.want, scale: st.scale, pic: c.toDataURL('image/jpeg', .85) });
+  }
+  heartButton(); $('msg').textContent = i >= 0 ? '' : 'Saved. Find it under Favorites, above all quilts.';
+  try {
+    if (i < 0 && st.src) await vault.set('photo:' + photo, st.src);
+    await vault.set('hearts', hearts);
+    if (i >= 0 && !hearts.some(h => h.photo === photo)) await vault.drop('photo:' + photo);
+  } catch { if (i < 0) $('msg').textContent = 'Saved until you close this page. This browser does not let the site keep it longer.'; }
+};
+async function openHeart(h) {
+  if (h.photo !== photoKey()) {
+    const src = h.photo === 'sample' ? null : await vault.get('photo:' + h.photo).catch(() => null);
+    if (h.photo !== 'sample' && !src) { $('nothing').textContent = 'The photo of these fabrics is no longer in this browser.'; $('nothing').hidden = false; return; }
+    photo = toCanvas(await loadImg(src || SAMPLE_PHOTO)); st.src = src; undo = []; guessed = false;
+  }
+  if (h.set) chosen[h.id] = h.set;
+  Object.assign(st, { frames: h.frames, id: h.id, seed: h.seed, seeds: [], bg: h.bg, want: h.want, scale: h.scale }); $('scale').value = h.scale;
+  refresh(); go(h.id);
+}
+
 const KINDS = [['All', null], ['Stars', 'star'], ['Classic blocks', 'classic'], ['Pictures', 'pic'], ['Log cabins', 'log'], ['Strips', 'strip'], ['Squares', 'square'], ['Triangles', 'tri'], ['One big motif', 'big']];
-let kind = null;
+let kind = null, ideas = [];
 const thumbs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { thumbs.unobserve(e.target); thumb(e.target); } }), { rootMargin: '600px' });
 function thumb(b) {   // drawn only when it comes near the screen
   const q = build(b.dataset.id, F, st.seed, bg(), st.want), H = innerWidth < 641 ? 190 : 258, w = Math.min(H * q.W / q.H, 230), c = b.querySelector('canvas');
@@ -113,14 +147,22 @@ function gallery() {
   ranks.filter(r => fits.has(r.id)).forEach((r, i) => place.set(r.id, i));
   const word = $('find-name').value.trim().toLowerCase(), level = $('level').value, need = $('need-bg').value;
   const pass = d => fits.has(d.id) && (!word || `${d.name} ${d.note}`.toLowerCase().includes(word)) && (!level || d.level === level) && (!need || !!d.bg === (need === 'yes'));
-  const list = ranks.map(r => ({ r, d: design(r.id) })).filter(({ d }) => pass(d)), shown = list.filter(({ d }) => !kind || d.kind === kind);
+  const list = ranks.map(r => ({ r, d: design(r.id) })).filter(({ d }) => pass(d)); let shown = list.filter(({ d }) => !kind || d.kind === kind);
   $('many').textContent = `${pl(fits.size, 'quilt')} ${st.want ? 'in this size' : 'from these fabrics'}`;
   $('anysize').hidden = !st.want;
   $('toosmall').textContent = out ? `${pl(out, 'pattern')} ${out === 1 ? 'needs' : 'need'} more room than this size gives.` : '';
-  const kinds = KINDS.filter(([, k]) => !k || k === kind || list.some(o => o.d.kind === k));
+  if (kind === 'heart' && !hearts.length) { kind = null; shown = list; }
+  const kinds = (hearts.length ? [KINDS[0], ['♥ Favorites', 'heart'], ...KINDS.slice(1)] : KINDS).filter(([, k]) => !k || k === 'heart' || k === kind || list.some(o => o.d.kind === k));
   $('filters').replaceChildren(...kinds.map(([n, k]) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-pressed', k === kind); b.onclick = () => { kind = k; gallery(); mark(); [...$('filters').children].find(c => c.textContent === n)?.focus(); }; return b; }));
-  $('nothing').hidden = shown.length > 0;
-  thumbs.disconnect(); $('lack').textContent = '';
+  $('nothing').textContent = 'No quilt matches. Clear the search or pick another group.'; $('nothing').hidden = kind === 'heart' || shown.length > 0;
+  thumbs.disconnect(); $('lack').textContent = ''; ideas = shown.slice(0, 6).map(o => o.d); $('share').hidden = !ideas.length || !canSave();
+  if (kind === 'heart') {
+    $('grid').replaceChildren(...hearts.map(h => {
+      const b = document.createElement('button'), d = design(h.id);
+      b.innerHTML = `<span class="pic"><img alt=""></span><h3>${d.name}</h3><small>${d.note}</small>`; b.querySelector('img').src = h.pic; b.onclick = () => openHeart(h); return b;
+    }));
+    return;
+  }
   $('grid').replaceChildren(...shown.map(({ r, d }) => {
     const b = document.createElement('button'), i = place.get(r.id); b.dataset.id = r.id;
     b.innerHTML = `<span class="pic"><canvas width="1" height="1"></canvas></span><h3>${d.name}</h3><small>${i < 3 ? `<i>${i ? 'Also good.' : 'Best choice.'}</i> ` : ''}${d.note} <span class="lvl">${d.level}.</span></small>`;
@@ -128,7 +170,7 @@ function gallery() {
     thumbs.observe(b); return b;
   }));
 }
-const mark = () => document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === st.id));
+const mark = () => document.querySelectorAll('#grid button').forEach(b => b.setAttribute('aria-pressed', !!b.dataset.id && b.dataset.id === st.id));
 $('find-name').oninput = $('level').onchange = $('need-bg').onchange = () => { gallery(); mark(); };
 $('set').onchange = e => { chosen[st.id] = e.target.value; recolor(); };
 
@@ -177,13 +219,18 @@ $('unit').onchange = e => { st.unit = e.target.value; setSize(st.want); };
 function show() {
   const d = design(st.id), ok = ranks.filter(r => fit(design(r.id), st.want)), i = ok.findIndex(r => r.id === st.id), q = build(st.id, F, st.seed, bg(), st.want);
   const box = document.querySelector('.wall').clientWidth, w = Math.min(box, 820 * q.W / q.H);
-  drawQuilt($('big'), q, F, bg(), w, st.scale, dpr()); $('big').style.width = w + 'px';
+  drawQuilt($('big'), q, F, bg(), w, st.scale, dpr()); if (!st.flat) quiltLook($('big'), q); $('big').style.width = w + 'px';
+  $('look').textContent = st.flat ? 'Show it quilted' : 'Show it flat'; heartButton();
   $('big').setAttribute('aria-label', `${d.name} quilt made from your fabrics`);
   $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of ${ok.length}`;
   $('name').textContent = d.name; $('why').textContent = ok[i].why; $('note').textContent = d.note;
   $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], ['Strips you cut', rollText(q)], ['Strips left whole', wholeLeft(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('bgbox').hidden = !q.back; $('fitnote').textContent = fitNote(q); $('back').hidden = !st.seeds.length; sizeForm(q);
-  $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
+  $('bgs').replaceChildren(...BACKS.map(([n, h]) => {
+    const b = document.createElement('button'), c = document.createElement('canvas'), t = build(st.id, F, st.seed, h, st.want);
+    drawQuilt(c, t, F, h, Math.min(72, 90 * t.W / t.H), st.scale, dpr()); b.append(c, n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b;
+  }));
+  $('bgown').value = bg();
   $('setbox').hidden = !d.sets; $('set').replaceChildren(...(d.sets || []).map(k => new Option(SETTINGS[k], k))); if (d.sets) $('set').value = d.set;
   const n = extras(q);
   $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${pl(n, 'strip')} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
@@ -272,24 +319,35 @@ addEventListener('dragover', e => { e.preventDefault(); document.body.classList.
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); take(e.dataTransfer.files[0]); });
 
-$('save').onclick = async () => {
-  const d = design(st.id), c = document.createElement('canvas');
-  drawQuilt(c, build(st.id, F, st.seed, bg(), st.want), F, bg(), 1600, st.scale, 1);
-  const filename = `quilt-${d.id}.jpg`, data = await new Promise(r => c.toBlob(r, 'image/jpeg', .92));
-  if (!downloads) {   // a regular website, outside claude.ai
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(data), download: filename });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return;
-  }
-  try { await downloads.save({ filename, data }); $('msg').textContent = ''; }
-  catch { $('msg').textContent = 'The picture was not saved. Please try again.'; }
+const canSave = () => !window.claude || !!downloads;
+async function deliver(cv, filename, say) {
+  const data = await new Promise(r => cv.toBlob(r, 'image/jpeg', .92)), file = new File([data], filename, { type: 'image/jpeg' });
+  try {
+    if (downloads) await downloads.save({ filename, data });
+    else if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(data), download: filename }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    say('');
+  } catch (e) { say(e?.name === 'AbortError' ? '' : 'The picture was not saved. Please try again.'); }
+}
+$('save').onclick = () => {
+  const c = document.createElement('canvas'), q = build(st.id, F, st.seed, bg(), st.want);
+  drawQuilt(c, q, F, bg(), 1600, st.scale, 1); if (!st.flat) quiltLook(c, q);
+  deliver(c, `quilt-${st.id}.jpg`, t => { $('msg').textContent = t; });
 };
+$('share').onclick = async () => {
+  const cv = await sharePicture(ideas.map(d => ({ name: d.name, q: build(d.id, F, st.seed, bg(), st.want) })), F, bg(), st.scale);
+  deliver(cv, 'my-fabrics-quilts.jpg', t => { $('sharemsg').textContent = t; });
+};
+$('look').onclick = () => { st.flat = !st.flat; show(); store.set(); };
+$('bgown').onchange = e => { st.bg = e.target.value; recolor(); };
 // Printing (and "Save as PDF" in the print window) works on a regular website, not inside claude.ai
 if (!window.claude) document.querySelectorAll('#save,.print').forEach(b => { b.hidden = false; });
 document.querySelectorAll('.print').forEach(b => { b.onclick = () => print(); });
 let wasOpen = false;
-addEventListener('beforeprint', () => { if (open && $('sew').hidden) { $('sew').hidden = false; show(); } wasOpen = $('byfabric').open; $('byfabric').open = true; document.title = `${$('name').textContent} quilt, QuiltFlow`; });
-addEventListener('afterprint', () => { $('byfabric').open = wasOpen; document.title = 'QuiltFlow'; });
-window.claude?.use?.('downloads').then(d => { downloads = d; $('save').hidden = !d; }).catch(() => {});
+let wasFlat = false;   // paper gets the flat picture, it is easier to sew from
+addEventListener('beforeprint', () => { wasFlat = st.flat; if (open) { st.flat = true; $('sew').hidden = false; show(); } wasOpen = $('byfabric').open; $('byfabric').open = true; document.title = `${$('name').textContent} quilt, QuiltFlow`; });
+addEventListener('afterprint', () => { if (open) { st.flat = wasFlat; show(); } $('byfabric').open = wasOpen; document.title = 'QuiltFlow'; });
+window.claude?.use?.('downloads').then(d => { downloads = d; $('save').hidden = !d; $('share').hidden = !d || !ideas.length; }).catch(() => {});
 
 let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW && F.length) { lastW = innerWidth; clearTimeout(st.t); st.t = setTimeout(() => { delete st.t; render(); drawPhoto(); }, 200); } });
 
@@ -300,5 +358,6 @@ let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== la
     photo = toCanvas(await loadImg(old.src || SAMPLE_PHOTO)); Object.assign(chosen, old.sets); Object.assign(st, old, { sets: chosen }); $('scale').value = st.scale; refresh();
   } catch { await openPhoto(SAMPLE_PHOTO, false); }
   route();
+  hearts = await vault.get('hearts').catch(() => null) || []; if (hearts.length) { stale = true; if (open) heartButton(); else render(); }
 })();
 }

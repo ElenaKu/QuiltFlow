@@ -421,13 +421,14 @@ function colorOrder(S, F) {   // neutrals from light to dark, then colors around
   return [...n, ...c];
 }
 
-const BACKS = [['Cream', '#f6efe0'], ['White', '#ffffff'], ['Gray', '#a9a7a3'], ['Charcoal', '#33363b'], ['Navy', '#1f2c4d'], ['Dark green', '#1d4034']];
+const BACKS = [['Cream', '#f6efe0'], ['White', '#ffffff'], ['Gray', '#a9a7a3'], ['Charcoal', '#33363b'], ['Navy', '#1f2c4d'], ['Dark green', '#1d4034'], ['Sage', '#a5b3a1'], ['Dusty blue', '#8fa9b8']];
 const stripsOf = (F, rolls = 1) => Array.from({ length: ROLL * rolls }, (_, i) => i % ROLL % F.length);
 function separation(F, hex) {  // how well the strips closest to the background still stand out
   const b = hexLab(hex), d = contrasty(stripsOf(F), F, b).map(f => dE(F[f], b)); return d[32];
 }
-const bestBack = F => BACKS.map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 : 0)]).sort((a, b) => b[1] - a[1])[0][0];
+const bestBack = F => BACKS.slice(0, 6).map(([, h], i) => [h, separation(F, h) - (i > 1 ? 4 : 0)]).sort((a, b) => b[1] - a[1])[0][0];
 
+const idNumber = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt()) % 9973, 7);   // so a layout does not depend on the place in the list
 const bestBuild = new Map();   // rolls needed, so that a redraw does not search again
 // want: finished size [W, H] in inches, or null for the pattern's own size. Returns null when the pattern does not fit.
 function build(id, F, seed, bgHex, want) {
@@ -437,7 +438,7 @@ function build(id, F, seed, bgHex, want) {
   // The cutting plan has the last word: when it needs more strips of a fabric than there are, mix again, then add a roll
   for (let mix = 0; ; mix++) {
     const S = stripsOf(F, rolls); shortage = false;
-    q = D.make(S, F, rng(seed * 7919 + DESIGNS.indexOf(D) + mix * 1e6), hexLab(bgHex), ...n, !!want); q.plan = stripPlan(q);
+    q = D.make(S, F, rng(seed * 7919 + idNumber(id) + mix * 1e6), hexLab(bgHex), ...n, !!want); q.plan = stripPlan(q);
     if (rolls >= 30) break;
     if (shortage) { rolls++; mix = -1; continue; }
     if ([...q.plan.by].every(([f, k]) => k <= S.filter(s => s === f).length)) break;

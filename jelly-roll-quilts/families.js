@@ -221,7 +221,7 @@ function rowsOf(id, name, level, note, std, o) {
 rowsOf('stripes', 'Simple Stripes', 'Very easy', 'Whole strips, one above the other. The fastest quilt here.', [20, 32], { len: () => 40 });
 rowsOf('stripeshade', 'Sunset Stripes', 'Very easy', 'Whole strips sorted by color, from top to bottom.', [20, 32], { len: () => 40, sort: 'color' });
 rowsOf('stripelight', 'Dark to Light Stripes', 'Very easy', 'Whole strips sorted from dark to light.', [20, 32], { len: () => 40, sort: 'light' });
-rowsOf('planks', 'Wood Planks', 'Very easy', 'Long and short pieces laid like a wooden floor.', [24, 30], { len: r => 8 + 2 * (r() * 9 | 0) });
+rowsOf('planks', 'Wood Planks', 'Very easy', 'Long and short pieces laid like a wooden floor.', [24, 28], { len: r => 8 + 2 * (r() * 9 | 0) });
 rowsOf('confetti', 'Confetti Strips', 'Easy', 'Short pieces of many lengths, very scrappy.', [22, 30], { len: r => 2 + 2 * (r() * 5 | 0) });
 rowsOf('halves', 'Split Stripes', 'Very easy', 'Every row is two fabrics, and the split moves from row to row.', [20, 32], { len: (r, y, x) => x ? 40 : 6 + 2 * Math.round(7 + 7 * Math.sin(y / 3)) });
 rowsOf('cascade', 'Color Cascade', 'Easy', 'Bricks sorted by color, flowing from top to bottom.', [20, 32], { len: (r, y, x) => x ? 8 : y % 2 ? 4 : 8, sort: 'color' });

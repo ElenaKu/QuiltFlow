@@ -20,6 +20,7 @@ Open `index.html` in a browser, or run `npx serve .`
 - `engine.js`: fabric detection, quilt layouts (`DESIGNS`), rating (`rate`) and drawing
 - `families.js`: most of the collection, drawn with characters or placed by a formula, with instructions made from the drawing
 - `sew.js`: sewing instructions (`SEW`), cutting lists and yardage
+- `ideas.js`: quilted look, picture to share, favorites kept in the browser
 - `app.js`: interface
 - `sample.js`: the drawn sample shown on the first visit
 

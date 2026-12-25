@@ -48,7 +48,7 @@ for (const count of [40, 27, 20, 8]) {
   }));
 }
 
-test('own size takes one roll', () => each(40, [null], (d, q) => ok(q.rolls === 1, `${q.rolls} rolls`)));
+test('own size takes one roll, also after shuffling', () => each(40, [null], (d, q, size, F) => { for (let seed = 1; seed < 9; seed++) ok(build(d.id, F, seed, '#ffffff', null).rolls === 1, `2 rolls with mix ${seed}`); }));
 
 test('Sawtooth Stars baby quilt from the audit', () => {
   const q = build('stars', fabrics(40), 1, '#ffffff', [36, 48]), prints = q.P.filter(p => p.f >= 0), by = {}, plan = stripPlan(q);
