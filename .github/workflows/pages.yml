@@ -26,6 +26,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check every pattern
+        run: node --test tests/*.test.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: jelly-roll-quilts

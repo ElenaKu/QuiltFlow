@@ -1,5 +1,5 @@
 // Finds fabrics in a photo, lays out quilts and rates them. No DOM except canvases for fabric tiles.
-const WOF = 42;            // usable strip length, inches
+const WOF = 41;            // inches used from every 42 in strip; the last one is for trimming the ends
 const ROLL = 40;           // strips in a roll
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
@@ -430,7 +430,15 @@ function build(id, F, seed, bgHex, want) {
   const D = design(id), n = fit(D, want);
   if (!n) return null;
   const key = [id, D.set, F.length, want].join(); let rolls = bestBuild.get(key) || 1, q;
-  for (; ; rolls++) { shortage = false; q = D.make(stripsOf(F, rolls), F, rng(seed * 7919 + DESIGNS.indexOf(D)), hexLab(bgHex), ...n, !!want); if (!shortage || rolls >= 30) break; }
+  // The cutting plan has the last word: when it needs more strips of a fabric than there are, mix again, then add a roll
+  for (let mix = 0; ; mix++) {
+    const S = stripsOf(F, rolls); shortage = false;
+    q = D.make(S, F, rng(seed * 7919 + DESIGNS.indexOf(D) + mix * 1e6), hexLab(bgHex), ...n, !!want); q.plan = stripPlan(q);
+    if (rolls >= 30) break;
+    if (shortage) { rolls++; mix = -1; continue; }
+    if ([...q.plan.by].every(([f, k]) => k <= S.filter(s => s === f).length)) break;
+    if (mix === 4) { rolls++; mix = -1; }
+  }
   bestBuild.set(key, rolls);
   q.rolls = rolls; q.n = n; q.W ??= n[0] * D.unit[0] + D.base[0]; q.H ??= n[1] * D.unit[1] + D.base[1];
   q.inner = [q.W, q.H]; q.off = [0, 0];

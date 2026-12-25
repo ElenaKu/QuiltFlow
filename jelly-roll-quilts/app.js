@@ -101,14 +101,14 @@ $('surprise').onclick = () => {
 $('set').onchange = e => { chosen[st.id] = e.target.value; recolor(); };
 
 const sizeText = q => `${inch(Math.round(q.W * 2) / 2)} × ${inch(Math.round(q.H * 2) / 2)} in (${cm(q.W)} × ${cm(q.H)} cm)`;
-// Strips the quilt really uses; a small project needs only a part of one roll
-const stripsUsed = q => Math.max(q.sets ? q.sets.flat().length : 0, Math.ceil(q.P.filter(p => p.f >= 0).reduce((s, p) => s + long(p), 0) / 36));
-const small = q => q.rolls === 1 && stripsUsed(q) <= 26;
-const extras = q => small(q) && stripsUsed(q) <= ROLL - lacking() ? 0 : lacking() * q.rolls;
-function rollText(q) {
-  const n = extras(q);
-  return small(q) ? `About ${pl(stripsUsed(q), 'strip')}` : `${pl(q.rolls, 'roll')}${n ? ` + ${pl(n, 'extra strip')}` : ''}`;
+// Strips to buy on top of the roll, because the fabrics left out were in it. have: strips of fabric i in one roll
+function extras(q) {
+  if (!lacking()) return 0;
+  const roll = stripsOf(all), kept = all.map((_, i) => i).filter(i => !st.frames[i].off);
+  return [...q.plan.by].reduce((s, [f, n]) => s + Math.max(0, n - Math.max(roll.filter(i => i === kept[f]).length, all.length > ROLL ? 1 : 0) * q.rolls), 0);
 }
+const wholeLeft = q => q.rolls * ROLL - q.plan.used + extras(q);
+const rollText = q => { const n = extras(q); return `${q.plan.used} of ${q.rolls * ROLL}${q.rolls > 1 ? ` (${q.rolls} rolls)` : ''}${n ? `, ${n} to buy` : ''}`; };
 function fitNote(q) {
   if (!st.want) return '';
   const off = [st.want[0] - q.W, st.want[1] - q.H], t = [];
@@ -149,12 +149,12 @@ function show() {
   $('big').setAttribute('aria-label', `${d.name} quilt made from your fabrics`);
   $('tag').textContent = i === 0 ? 'Best choice for these fabrics' : i < 3 ? 'Also a good match' : `Number ${i + 1} of ${ok.length}`;
   $('name').textContent = d.name; $('why').textContent = ok[i].why; $('note').textContent = d.note;
-  $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], ['Jelly roll', rollText(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('facts').innerHTML = [['Finished size', `${sizeText(q)}`], ['Difficulty', d.level], ['Strips you cut', rollText(q)], ['Strips left whole', wholeLeft(q)], [d.bg || !q.back ? 'Background fabric' : 'Border fabric', q.back ? `${yards(q.back)} yd (${(q.back * .9144).toFixed(1)} m)` : 'None needed']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('bgbox').hidden = !q.back; $('fitnote').textContent = fitNote(q); $('back').disabled = !st.seeds.length;
   $('bgs').replaceChildren(...BACKS.map(([n, h]) => { const b = document.createElement('button'); b.style.background = h; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', h === bg()); b.onclick = () => { st.bg = h; recolor(); }; return b; }), Object.assign(document.createElement('input'), { type: 'color', value: bg(), title: 'Custom color', ariaLabel: 'Custom background color', onchange: e => { st.bg = e.target.value; recolor(); } }));
   $('setbox').hidden = !d.sets; $('set').replaceChildren(...(d.sets || []).map(k => new Option(SETTINGS[k], k))); if (d.sets) $('set').value = d.set;
   const n = extras(q);
-  $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${n} ${plural(n, 'strip', 'strips')} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
+  $('lack').textContent = !lacking() ? '' : n ? `Without the fabrics you left out, you are ${pl(n, 'strip')} short for this quilt. The remaining fabrics are repeated here instead, so you would need to buy extra.` : 'The fabrics that are left are enough for this size.';
   instructions(d, q);
   mark();
 }
@@ -166,7 +166,7 @@ function instructions(d, q) {
   const s = SEW[d.id], text = sewSteps(d.id, q, !!st.want), need = supplies(q), bgc = q.back ? bgCuts(q) : [], prints = q.P.filter(p => p.f >= 0), n = extras(q);
   $('sewname').textContent = `How to sew ${d.name}`;
   $('need').replaceChildren(...[
-    ['Jelly roll', `${small(q) ? `About ${pl(stripsUsed(q), 'strip')}` : `${pl(q.rolls, 'roll')} of 40 strips`}, 2½ × 42 in${n ? `, plus ${n} extra ${plural(n, 'strip', 'strips')}` : ''}`],
+    ['Jelly roll', `${pl(q.plan.used, 'strip')} 2½ × 42 in${q.rolls > 1 ? `, from ${q.rolls} rolls` : ''}${n ? `. ${n} of them you need to buy` : ''}`],
     ...(q.back ? [[d.bg ? 'Background' : 'Border', `${yards(q.back)} yd`]] : []),
     ['Binding', `${yards(need.bindYd)} yd, ${need.bind} strips 2½ in wide`],
     ['Backing', `${yards(need.back)} yd of 42 in wide fabric`],
@@ -189,10 +189,10 @@ function instructions(d, q) {
   $('steps').replaceChildren(...text.steps.map(t => el('li', { textContent: t })));
   $('sets').hidden = !s.sets;
   if (s.sets) $('setlist').replaceChildren(el('h3', { textContent: s.sets }), el('div', { className: q.sets.length > 2 ? 'sets' : 'sets long' }, ...q.sets.map((a, i) => el('div', {}, ...(q.sets.length > 1 ? [el('span', { textContent: `Set ${i + 1}` })] : []), ...a.map(chip)))));
-  const own = stripsOf(F, q.rolls);
+  $('least').textContent = q.plan.min < q.plan.used ? `This layout cuts into ${pl(q.plan.used, 'strip')}, because every fabric needs its own. If you mix the prints freely, ${q.plan.min} would be enough.` : '';
   $('byfabric').hidden = !!s.sets;
   if (!s.sets) $('fablist').replaceChildren(...F.map((_, i) => [i, groups(prints.filter(p => p.f === i))]).filter(([, g]) => g.length).map(([i, g]) => {
-    const c = own.filter(f => f === i).length;
+    const c = q.plan.by.get(i);
     return el('li', {}, chip(i), el('span', {}, el('b', { textContent: `${c} ${plural(c, 'strip', 'strips')}: ` }), g.map(cutName).join(', ')));
   }));
 }

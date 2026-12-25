@@ -44,6 +44,48 @@ function bgCuts(q) {
   const own = q.bg || groups(q.P.slice(0, q.P.length - (q.border?.cuts.reduce((s, c) => s + c[2], 0) || 0)).filter(p => p.f < 0));
   return [...own, ...(q.border?.cuts || [])];
 }
+// Lays pieces of the given lengths on strips and returns the strips with their cuts.
+// Two ways are tried and the one with fewer strips wins.
+const pack = lengths => { const a = packFull(lengths), b = packFirst(lengths); return b.length < a.length ? b : a; };
+function packFirst(lengths) {    // longest pieces first, each on the first strip with room
+  const strips = [];
+  [...lengths].sort((a, b) => b - a).forEach(len => {
+    let s = strips.find(s => s.left >= len - .001);
+    if (!s) strips.push(s = { cuts: [], left: WOF });
+    s.cuts.push(len); s.left -= len;
+  });
+  return strips;
+}
+function packFull(lengths) {     // each strip starts with the longest piece left and is then filled as full as possible
+  const count = new Map(); lengths.forEach(l => count.set(l, (count.get(l) || 0) + 1));
+  const sizes = [...count.keys()].sort((a, b) => b - a), strips = [];
+  for (let rest = lengths.length; rest;) {
+    let best = [], full = -1;
+    const fill = (i, left, cuts) => {
+      if (WOF - left > full) { full = WOF - left; best = cuts; }
+      for (; i < sizes.length && full < WOF - .001; i++) for (let n = Math.min(count.get(sizes[i]), Math.floor((left + .001) / sizes[i])); n > 0; n--) fill(i + 1, left - n * sizes[i], [...cuts, ...Array(n).fill(sizes[i])]);
+    };
+    const first = sizes.find(l => count.get(l)); count.set(first, count.get(first) - 1);
+    fill(0, WOF - first, [first]);
+    best.slice(1).forEach(l => count.set(l, count.get(l) - 1));
+    strips.push({ cuts: best, left: WOF - full }); rest -= best.length;
+  }
+  return strips;
+}
+// The one source for every strip count on the page. strips: each strip that gets cut, by: strips per fabric,
+// min: strips needed when the prints may be mixed freely. Strip sets and ribbons take whole strips.
+function stripPlan(q) {
+  let strips, min;
+  if (q.sets) { strips = q.sets.flat().map(f => ({ f, cuts: [], left: 0 })); min = strips.length; }
+  else {
+    const prints = q.P.filter(p => p.f >= 0), lengths = new Map();
+    prints.forEach(p => lengths.has(p.f) ? lengths.get(p.f).push(long(p)) : lengths.set(p.f, [long(p)]));
+    strips = [...lengths].sort((a, b) => a[0] - b[0]).flatMap(([f, l]) => pack(l).map(s => ({ f, ...s })));
+    min = Math.min(strips.length, pack(prints.map(long)).length);
+  }
+  const by = new Map(); strips.forEach(s => by.set(s.f, (by.get(s.f) || 0) + 1));
+  return { strips, by, used: strips.length, min };
+}
 const quarter = v => Math.ceil(v * 4 - .001) / 4;
 function yardage(cuts) {   // whole strips across 42" of fabric; pieces longer than that are joined
   let len = 0;
