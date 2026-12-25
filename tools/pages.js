@@ -1,5 +1,5 @@
 // Builds the published site in _site: the app itself and pages for common searches. Run: node tools/pages.js
-const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto');
 const SITE = 'https://elenaku.github.io/QuiltFlow/', src = path.join(__dirname, '../jelly-roll-quilts'), out = path.join(__dirname, '../_site');
 
 // One app page for each kind of fabric: file, link text, title, heading, first line, description, fabric kind
@@ -12,10 +12,10 @@ const APPS = [
 ];
 const CALC = ['jelly-roll-quilt-calculator.html', 'Jelly Roll calculator'];
 
-const swap = (text, from, to) => { if (text.split(from).length !== 2) throw Error(`Expected once in index.html: ${from}`); return text.replace(from, () => to); };
+const swap = (text, from, to) => { if (text.split(from).length !== 2) throw Error(`Expected once: ${from}`); return text.replace(from, () => to); };
 const footer = own => `<footer class="in more">${[...APPS.map(a => a.slice(0, 2)), CALC].filter(([file]) => file !== own).map(([file, name]) => `<a href="./${file}">${name}</a>`).join(' ')}</footer>`;
 const FOOT = 'footer.more{display:flex;flex-wrap:wrap;gap:4px 22px;padding-block:28px 40px;font-size:15px}footer.more a{color:var(--mut);line-height:44px}@media print{footer.more{display:none}}';
-const head = file => `<link rel="canonical" href="${SITE}${file}">`;
+const head = file => `<link rel="canonical" href="${SITE}${file}"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png"><meta name="theme-color" content="#faf8f3"><meta name="apple-mobile-web-app-title" content="QuiltFlow">`;
 
 fs.rmSync(out, { recursive: true, force: true }); fs.cpSync(src, out, { recursive: true });
 const index = fs.readFileSync(path.join(src, 'index.html'), 'utf8'), description = index.match(/<meta name="description" content="([^"]*)">/)[1];
@@ -61,4 +61,13 @@ ${footer(CALC[0])}
 `);
 
 fs.writeFileSync(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...APPS, CALC].map(([file]) => `<url><loc>${SITE}${file}</loc></url>`).join('\n')}\n</urlset>\n`);
+
+// ---------- phone app: manifest and offline copy ----------
+fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
+  name: 'QuiltFlow', short_name: 'QuiltFlow', description, id: './', start_url: './', scope: './', display: 'standalone', background_color: '#faf8f3', theme_color: '#faf8f3',
+  icons: [192, 512].flatMap(n => ['any', 'maskable'].map(purpose => ({ src: `icons/${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose }))),
+}));
+const files = fs.readdirSync(out).filter(f => /\.(html|js|webmanifest)$/.test(f) && f !== 'sw.js' && f !== 'index.html').sort(), hash = crypto.createHash('sha256');
+for (const f of ['index.html', ...files]) hash.update(fs.readFileSync(path.join(out, f)));
+fs.writeFileSync(path.join(out, 'sw.js'), swap(swap(fs.readFileSync(path.join(src, 'sw.js'), 'utf8'), "'VERSION'", `'${hash.digest('hex').slice(0, 12)}'`), '[/* FILES */]', JSON.stringify(['./', ...files])));
 console.log(`${APPS.length + 1} pages in _site`);

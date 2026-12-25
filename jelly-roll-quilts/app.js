@@ -98,22 +98,41 @@ function route() {
 addEventListener('popstate', route);
 $('logo').onclick = e => { e.preventDefault(); if (open) go(null); scrollTo(0, 0); };
 $('home-back').onclick = () => go(null);
-$('next').onclick = () => {   // the next quilt of the group that was picked in the gallery
-  if (kind === 'heart' && hearts.length) { openHeart(hearts[(hearted() + 1) % hearts.length]); return; }
+function step(n) {   // n quilts forward or back in the group that was picked in the gallery
+  if (kind === 'heart' && hearts.length) { openHeart(hearts[(hearted() + n + hearts.length) % hearts.length]); return; }
   if (stale) { gallery(); stale = false; }
-  const ids = [...document.querySelectorAll('#grid button')].map(b => b.dataset.id); if (ids.length) go(ids[(ids.indexOf(st.id) + 1) % ids.length]);
-};
+  const ids = [...document.querySelectorAll('#grid button')].map(b => b.dataset.id); if (ids.length) go(ids[(ids.indexOf(st.id) + n + ids.length) % ids.length]);
+}
+$('next').onclick = () => step(1);
 $('pattern').onclick = () => { $('sew').hidden = false; show(); $('sew').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
 $('anysize').onclick = () => setSize(null);
 $('check').onclick = e => { e.preventDefault(); if (open) go(null); $('fabrics').hidden = false; drawPhoto(); $('fabrics').scrollIntoView(); };
 $('fabdone').onclick = () => { $('fabrics').hidden = true; scrollTo(0, 0); };
+
+// ---------- phone: swipe between quilts, enlarge a picture ----------
+let touch = null;
+const wall = document.querySelector('.wall');
+wall.addEventListener('touchstart', e => { touch = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+wall.addEventListener('touchend', e => {
+  if (!touch || visualViewport?.scale > 1.05) return;
+  const x = e.changedTouches[0].clientX - touch[0], y = e.changedTouches[0].clientY - touch[1]; touch = null;
+  if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) step(x < 0 ? 1 : -1);
+});
+function enlarge() {
+  const q = made(st.id), w = Math.max(innerWidth * 1.5, Math.min(1400, q.W * 17)), c = $('zoom').querySelector('canvas');
+  c.style.width = w + 'px'; drawMap(c, q, design(st.id), F, bg(), w, st.scale, numbers, Math.min(dpr(), 3200 / Math.max(w, w * q.H / q.W)));
+  $('zoom').showModal();
+}
+$('map').onclick = $('zoommap').onclick = enlarge;
+$('unzoom').onclick = () => $('zoom').close();
+addEventListener('popstate', () => $('zoom').close());
 
 // ---------- favorites ----------
 // A favorite remembers everything that makes the picture: photo, frames, pattern, mix, background, size
 const photoKey = () => st.src ? hash(st.src) : 'sample';
 const heartKey = () => JSON.stringify([photoKey(), st.stock, hash(JSON.stringify(st.frames)), st.id, chosen[st.id] || design(st.id).set || '', st.seed, bg(), st.want, st.scale]);
 const hearted = () => { const k = heartKey(); return hearts.findIndex(h => h.key === k); };
-function heartButton() { const on = hearted() >= 0; $('heart').setAttribute('aria-pressed', on); $('heart').textContent = on ? '♥ Saved' : '♡ Save'; }
+function heartButton() { const on = hearted() >= 0; $('heart').setAttribute('aria-pressed', on); $('heart').innerHTML = on ? '♥<span class="long">&nbsp;Saved</span>' : '♡<span class="long">&nbsp;Save</span>'; $('heart').setAttribute('aria-label', on ? 'Remove from favorites' : 'Save to favorites'); }
 $('heart').onclick = async () => {
   const i = hearted(), photo = photoKey(), was = heartKey(), old = hearts[i]; stale = true;
   if (i >= 0) hearts.splice(i, 1);
@@ -276,7 +295,7 @@ function instructions(d, q) {
   if (locked) return;
 
   const used = new Set();
-  $('steps').replaceChildren(...text.steps.map(t => { const li = el('li', { innerHTML: figure(t, used) }); li.append(t); return li; }));
+  $('steps').replaceChildren(...text.steps.map(t => { const box = el('div', { innerHTML: figure(t, used) }); box.append(el('span', { textContent: t })); return el('li', {}, box); }));
   $('sets').hidden = !s.sets;
   if (s.sets) $('setlist').replaceChildren(el('h3', { textContent: s.sets }), el('div', { className: q.sets.length > 2 ? 'sets' : 'sets long' }, ...q.sets.map((a, i) => el('div', {}, ...(q.sets.length > 1 ? [el('span', { textContent: `Set ${i + 1}` })] : []), ...a.map(i => el('span', { className: 'num1' }, chip(i), el('b', { textContent: numbers[i] })))))), ...(SLICES[d.id] ? [el('div', { className: 'diagram one', innerHTML: setDiagram(q.sets[0].length, SLICES[d.id]) }), el('p', { className: 'fine', textContent: `Cut every set like this, across all its strips. The numbers are inches.` })] : []));
   $('byfabric').hidden = !!s.sets;
@@ -444,4 +463,16 @@ let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== la
   if (hearts.length) { stale = true; if (open) heartButton(); else render(); }
   account.start(signedIn).catch(() => { /* offline */ });
 })();
+
+// ---------- on the published site: works offline and can be added to the home screen ----------
+if (document.querySelector('link[rel=manifest]') && !matchMedia('(display-mode:standalone)').matches && !navigator.standalone) {
+  const box = $('install');
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    const b = Object.assign(document.createElement('button'), { textContent: 'Add QuiltFlow to my home screen', onclick: async () => { e.prompt(); await e.userChoice; box.hidden = true; } });
+    box.replaceChildren(b); box.hidden = false;
+  });
+  if (/iPhone|iPad/.test(navigator.userAgent)) { box.textContent = 'To keep QuiltFlow on your phone, open the Share menu and choose Add to Home Screen.'; box.hidden = false; }
+}
+if (document.querySelector('link[rel=manifest]')) navigator.serviceWorker?.register('sw.js').catch(() => {});
 }
