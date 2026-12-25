@@ -12,7 +12,7 @@ Open `index.html` in a browser, or run `npx serve .`
 
 ## Tests
 
-`node --test tests/*.test.js` in the repository root builds every pattern in many sizes and checks geometry, strip counts and instructions. It takes about a minute and a half and needs no packages.
+`node --test tests/*.test.js` in the repository root builds every pattern in many sizes and checks geometry, strip counts and instructions. It takes about a minute and needs no packages.
 
 ## Files
 

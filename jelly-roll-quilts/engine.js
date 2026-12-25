@@ -92,9 +92,13 @@ let shortage = false;      // set when the strips run out, so build() adds anoth
 function cutter(strips, r) {
   const left = strips.map(f => ({ f, len: WOF }));
   const take = (len, avoid = []) => {
-    const ok = left.filter(s => s.len >= len), good = ok.filter(s => !avoid.includes(s.f)), list = good.length ? good : ok;
-    if (!list.length) { shortage = true; return strips[0]; }
-    const top = list.reduce((m, s) => Math.max(m, s.len), 0), near = list.filter(s => s.len >= top - 12);
+    let near = [];                 // strips with the most left, other fabrics than the ones to avoid if possible
+    for (const no of avoid.length ? [avoid, []] : [avoid]) {
+      let top = 0;
+      for (const s of left) if (s.len > top && s.len >= len && !no.includes(s.f)) top = s.len;
+      if (top) { near = left.filter(s => s.len >= len && s.len >= top - 12 && !no.includes(s.f)); break; }
+    }
+    if (!near.length) { shortage = true; return strips[0]; }
     const s = near[r() * near.length | 0]; s.len -= len; return s.f;
   };
   take.fits = len => left.some(s => s.len >= len);
