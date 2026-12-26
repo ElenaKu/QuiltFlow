@@ -10,7 +10,7 @@ Steps go in order, and each one can go live on its own. Size: S small, M medium,
 
 ## 0. Safety net
 
-- [x] Tests for all 152 patterns and every block arrangement: 11 finished sizes with 40 fabrics, 4 sizes with 27, 20 and 8 fabrics
+- [x] Tests for all 153 patterns and every block arrangement: 11 finished sizes with 40 fabrics, 4 sizes with 27, 20 and 8 fabrics
 - [x] The site is published only when the tests pass
 - [x] The example from the audit is a test: Sawtooth Stars, 36 × 48 in
 

@@ -51,7 +51,7 @@ for (const [kind, count, sizes] of [['jelly', 40, SIZES], ['jelly', 27, FEW], ['
       sewSteps(d.id, q, !!size).steps.concat(JSON.stringify(bgCuts(q))).forEach(s => ok(!/undefined|NaN|null|\[object/.test(s), `text: ${s}`));
     });
     setStock('jelly');
-    assert.ok(built >= { jelly: 152, charm: 60, cake: 100, fat: 120 }[kind], `only ${built} quilts were built`);
+    assert.ok(built >= { jelly: 153, charm: 60, cake: 100, fat: 120 }[kind], `only ${built} quilts were built`);
     console.log(`${kind}: ${built} quilts`);
   });
 }
@@ -73,9 +73,11 @@ const PER_BLOCK = {
   court: { [S]: 3, [B(2.5, 6.5)]: 4, [B(2.5, 10.5)]: 2 },
   stars: { [S]: 12 }, friend: { [S]: 5 }, pin: { [S]: 4 }, geese: { [B(2.5, 4.5)]: 1 }, coins: { [B(2.5, 8.5)]: 1 },
   trees: { [S]: 1, [B(2.5, 4.5)]: 1, [B(2.5, 6.5)]: 1, [B(2.5, 8.5)]: 1, [B(2.5, 10.5)]: 1 },
+  pond: { [B(2.5, 8.5)]: 4, [B(2.5, 4.5)]: 20, [S]: 4 },
   hearts: { [B(2.5, 4.5)]: 3, [B(2.5, 8.5)]: 2 }, spools: { [B(2.5, 8.5)]: 2, [B(2.5, 4.5)]: 2 },
 };
 const BACK_PER_BLOCK = {
+  pond: { [S]: 40, [B(2.5, 4.5)]: 4 },
   stars: { [S]: 4, [B(2.5, 4.5)]: 4 }, friend: { [S]: 8 }, pin: { [S]: 4 }, geese: { [S]: 2 }, spools: { [S]: 4, [B(2.5, 4.5)]: 2 },
   trees: { [S]: 10, [B(1.5, 2.5)]: 2, [B(2.5, 3.5)]: 2, [B(2.5, 4.5)]: 2 }, hearts: { [B(1.5, 1.5)]: 4, [S]: 6 },
 };

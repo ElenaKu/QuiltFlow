@@ -1,6 +1,6 @@
 # QuiltFlow: jelly roll quilt previews
 
-Upload a photo of the fabrics in a Jelly Roll, Charm Pack, Layer Cake or Fat Quarter bundle. The site finds each fabric, draws the quilts that can be made from them (152 for a Jelly Roll) and suggests which one looks best. Click a fabric to leave it out. Set a finished size, such as a table runner, and every pattern, cutting list and yardage adapts to it.
+Upload a photo of the fabrics in a Jelly Roll, Charm Pack, Layer Cake or Fat Quarter bundle. The site finds each fabric, draws the quilts that can be made from them (153 for a Jelly Roll) and suggests which one looks best. Click a fabric to leave it out. Set a finished size, such as a table runner, and every pattern, cutting list and yardage adapts to it.
 
 Site: https://elenaku.github.io/QuiltFlow/ (updates after every push to `main`, once the tests pass)
 

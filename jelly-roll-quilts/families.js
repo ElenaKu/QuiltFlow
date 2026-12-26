@@ -160,6 +160,36 @@ function mosaic(id, name, level, note, by, key, o = {}) {
     } }, { block: () => [0, 0, 16, 16, 'The top left corner'], steps: v => [by === 'light' ? 'Sort the fabrics from dark to light. Keep the cut squares in stacks in that order.' : 'Sort the fabrics by color: light neutrals first, then darker neutrals, then color by color. Keep the cut squares in stacks in that order.', `Lay out ${v.nx} squares across and ${v.ny} down, following the picture. Use up one stack before you start the next.`, 'Look at the layout from a distance or in a photo and swap squares that stand out.', 'Sew the squares into rows. Press odd rows to the left and even rows to the right.', 'Join the rows. The seams lock together where they meet.'] });
 }
 
+// ---------- a ring of flying geese around an octagon ----------
+// Block of 16 in: four geese on every side, all flying counterclockwise. b is the block number.
+function pondBlock(X, Y, b) {
+  const out = [], put = (role, q) => out.push({ role, b, q: { ...q, f: -1 } }), at = (role, x, y, w, h) => put(role, R(X + x, Y + y, w, h, 0)), half = (role, x, y, c) => put(role, tri(X + x, Y + y, c, 0));
+  for (let i = 0; i < 4; i++) at('K', 4, 4 + 2 * i, 8, 2);                                                   // the octagon
+  half('.', 4, 4, 'tl'); half('.', 10, 4, 'tr'); half('.', 4, 10, 'bl'); half('.', 10, 10, 'br');
+  for (const [x, y, c, row] of [[0, 0, 'tl', 0], [12, 0, 'tr', 0], [0, 12, 'bl', 2], [12, 12, 'br', 2]]) {   // dark triangles in the corners
+    const left = x === 0, opposite = { tl: 'br', tr: 'bl', bl: 'tr', br: 'tl' }[c];
+    at('D', x, y + row, 4, 2); half('.', x + (left ? 2 : 0), y + row, opposite);
+    at('.', x, y + 2 - row, 4, 2); half('D', x + (left ? 0 : 2), y + 2 - row, c);
+  }
+  for (let i = 4; i < 12; i += 2) {
+    at('a', i, 0, 2, 4); half('.', i, 0, 'tl'); half('.', i, 2, 'bl');      // top: to the left
+    at('a', 0, i, 4, 2); half('.', 0, i, 'bl'); half('.', 2, i, 'br');      // left: down
+    at('a', i, 12, 2, 4); half('.', i, 12, 'tr'); half('.', i, 14, 'br');   // bottom: to the right
+    at('a', 12, i, 4, 2); half('.', 12, i, 'tl'); half('.', 14, i, 'tr');   // right: up
+  }
+  return out;
+}
+add({ id: 'pond', name: 'Geese Around the Pond', kind: 'tri', level: 'Medium', bg: true, unit: [16, 16], base: [0, 0], std: [3, 3], note: 'Sixteen geese circle a dark pond. The dark corners meet and form diamonds.',
+  make: (S, F, r, bg, nx, ny) => ({ P: dress(Array.from({ length: nx * ny }, (_, i) => pondBlock(i % nx * 16, (i / nx | 0) * 16, i)).flat(), S, F, bg, r) }) }, {
+  block: [0, 0, 16, 16, 'One block, 16½ in before joining'],
+  steps: v => ['Each block takes one dark fabric for the pond, another dark fabric for the corners, and 16 geese in mixed prints.',
+    `Geese: ${FLIP} Do this at both ends of each 2½ × 4½ in print piece with background squares, so the seams meet at the top center. Make 16 per block.`,
+    'Sew the geese into four groups of 4, all pointing the same way. Each group should measure 4½ × 8½ in. Press toward the wide side of each goose.',
+    'Pond: sew four 2½ × 8½ in dark pieces together along the long sides. Lay a 2½ in background square on every corner, sew diagonally across it, trim and press open. If you have a larger piece of dark fabric, one 8½ in square can take the place of the four pieces.',
+    'Corners, outer half: sew a background square across one end of a 2½ × 4½ in dark piece in the same way. Inner half: sew a dark square across one end of a 2½ × 4½ in background piece. Join the halves so the dark parts make one large triangle. Make 4 per block, two of them mirrored.',
+    `Lay out the block as in the diagram, in three rows: corner, geese, corner; geese, pond, geese; corner, geese, corner. All geese fly counterclockwise. Sew the rows, then join them. Make ${pl(v.n, 'block')}. Press away from the geese.`,
+    `${grid(v, 'block')} Sew the blocks into rows, then join the rows. The dark corners meet in fours.`] });
+
 // ---------- blocks set on point ----------
 // Quarter blocks: a square in one corner with two V-shaped bands around it, thin background strips between everything.
 // Four quarters with their squares together make a diamond. The top is sewn in diagonal rows and trimmed to any size.
