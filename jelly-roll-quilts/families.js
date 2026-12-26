@@ -160,6 +160,72 @@ function mosaic(id, name, level, note, by, key, o = {}) {
     } }, { block: () => [0, 0, 16, 16, 'The top left corner'], steps: v => [by === 'light' ? 'Sort the fabrics from dark to light. Keep the cut squares in stacks in that order.' : 'Sort the fabrics by color: light neutrals first, then darker neutrals, then color by color. Keep the cut squares in stacks in that order.', `Lay out ${v.nx} squares across and ${v.ny} down, following the picture. Use up one stack before you start the next.`, 'Look at the layout from a distance or in a photo and swap squares that stand out.', 'Sew the squares into rows. Press odd rows to the left and even rows to the right.', 'Join the rows. The seams lock together where they meet.'] });
 }
 
+// ---------- blocks set on point ----------
+// Quarter blocks: a square in one corner with two V-shaped bands around it, thin background strips between everything.
+// Four quarters with their squares together make a diamond. The top is sewn in diagonal rows and trimmed to any size.
+const ECHO = [   // role, x, y, w, h inside a quarter of 7½ in, the square in the top left corner
+  ['a', 0, 0, 2, 2], ['.', 2, 0, .75, 2], ['.', 0, 2, 2.75, .75],
+  ['b', 2.75, 0, 2, 2.75], ['b', 0, 2.75, 4.75, 2], ['.', 4.75, 0, .75, 4.75], ['.', 0, 4.75, 5.5, .75],
+  ['c', 5.5, 0, 2, 5.5], ['c', 0, 5.5, 7.5, 2]];
+function clip(points, W, H) {   // the part of a polygon inside the quilt
+  for (const [i, edge, side] of [[0, 0, 1], [0, W, -1], [1, 0, 1], [1, H, -1]]) {
+    const ins = p => (p[i] - edge) * side >= -1e-9, out = [];
+    points.forEach((p, n) => {
+      const q = points[(n + 1) % points.length];
+      if (ins(p)) out.push(p);
+      if (ins(p) !== ins(q)) { const t = (edge - p[i]) / (q[i] - p[i]); out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+    });
+    points = out;
+  }
+  return points;
+}
+add({ id: 'echo', name: 'Echo Diamonds', kind: 'strip', level: 'Medium', bg: true, onpoint: true, unit: [1, 1], base: [0, 0], std: [50, 62], min: [14, 14], note: 'Four squares in the middle of each diamond, with two bands around them like an echo.',
+  make(S, F, r, bg, W, H) {
+    const step = 8.25, s = Math.SQRT1_2, turn = ([u, v]) => [W / 2 + (u - v) * s, H / 2 + (u + v) * s], quarters = new Map(), P = [], N = Math.ceil((W + H) * s / 2 / step) + 1;
+    const piece = (u, v, w, h) => {   // null when it is outside the quilt and its seam allowance
+      const raw = [[u, v], [u + w, v], [u + w, v + h], [u, v + h]].map(turn);
+      const near = clip(raw.map(([x, y]) => [x + .25, y + .25]), W + .5, H + .5); if (near.length < 3) return null;
+      const p = clip(raw, W, H), x = p.map(a => a[0]), y = p.map(a => a[1]), X = p.length ? Math.min(...x) : 0, Y = p.length ? Math.min(...y) : 0, wide = w >= h;
+      return { ...R(X, Y, p.length ? Math.max(...x) - X : 0, p.length ? Math.max(...y) - Y : 0, -1), p, cut: [w, h], turn: [...turn(wide ? [u, v] : [u + w, v]), wide ? 45 : 135] };
+    };
+    const long = [];
+    for (let j = -N; j < N; j++) {
+      for (let i = -N; i < N; i++) {
+        const U = i * step + .375, V = j * step + .375, own = [];
+        for (const [role, x, y, w, h] of ECHO) { const p = piece(U + (i % 2 ? 7.5 - x - w : x), V + (j % 2 ? 7.5 - y - h : y), w, h); if (p) { P.push(p); own.push({ role, p }); } }
+        if (own.length) quarters.set(`${i},${j}`, own);
+        const bar = piece(U - .75, V, .75, 7.5); if (bar) P.push(bar);
+      }
+      // one long strip between two diagonal rows, only as long as the quilt is there
+      const v = j * step - .375, at = []; for (let u = -N * step; u < N * step; u += .25) if (piece(u, v, .25, .75)) at.push(u);
+      if (at.length) { const p = piece(at[0], v, at.at(-1) + .25 - at[0], .75); P.push(p); long.push(Math.ceil(p.cut[0] + 1)); }
+    }
+    const take = cutter(contrasty(S, F, bg), r), used = {};
+    for (const role of ['c', 'b', 'a']) for (const [key, own] of quarters) {
+      const mine = own.filter(o => o.role === role); if (!mine.length) continue;
+      const [i, j] = key.split(',').map(Number), near = role === 'c' ? [[i - 1, j], [i, j - 1], [i + 1, j], [i, j + 1]].map(k => used[k]?.[0]) : role === 'a' ? [[i ^ 1, j], [i, j ^ 1], [i ^ 1, j ^ 1]].map(k => used[k]?.a) : [];
+      const f = take(mine.reduce((t, o) => t + cost(Math.max(...o.p.cut) + .5), 0), [...(used[key] || []), ...near.filter(f => f !== undefined)]);
+      (used[key] ||= []).push(f); used[key][role] = f; mine.forEach(o => { o.p.f = f; });
+    }
+    const whole = [...quarters.values()].filter(own => own.length === ECHO.length), short = groups(P.filter(p => p.f < 0 && p.cut[0] <= 7.5 && p.cut[1] <= 7.5)), rows = new Map(); long.forEach(l => rows.set(l, (rows.get(l) || 0) + 1));
+    return { P, bg: [...[...rows].sort((a, b) => b[0] - a[0]).map(([l, n]) => [1.25, l, n]), ...short], echo: { whole: whole.length, edge: quarters.size - whole.length, rows: long.length, show: whole[0] || [...quarters.values()].sort((a, b) => b.length - a.length)[0] } };
+  } }, {
+  block: [0, 0, 7.5, 7.5, 'One quarter block, 8 in before joining'],
+  part: q => { const f = {}; q.echo.show.forEach(o => { f[o.role] = o.p.f; }); return { W: 7.5, H: 7.5, P: ECHO.map(([role, x, y, w, h]) => ({ ...R(x, y, w, h, f[role] ?? -1), u: .3, t: .3 })) }; },
+  steps: v => {
+    const { whole, edge } = v.q.echo;
+    return ['Each quarter block takes three fabrics: one 2½ in square, a 3¼ in and a 5¼ in piece of the second fabric, and a 6 in and an 8 in piece of the third. All of them are 2½ in wide. The background strips are 1¼ in wide.',
+      'Sew a 2½ in long background strip to the right side of the square, then a 3¼ in long one to the bottom.',
+      'First band: sew the 3¼ in piece to the right side and the 5¼ in piece of the same fabric to the bottom. Press away from the square.',
+      'Sew a 5¼ in long background strip to the right side, then a 6 in long one to the bottom.',
+      `Second band: sew the 6 in piece to the right side and the 8 in piece of the same fabric to the bottom. Press away from the square. The quarter block should measure 8 × 8 in. ${whole ? `Make ${pl(whole, 'whole quarter block')}.` : ''}`,
+      ...(edge ? [`Edges: ${pl(edge, 'more quarter block')} ${edge === 1 ? 'crosses' : 'cross'} the edge of the quilt. Make them the same way, but leave out the pieces that fall completely outside the map.`] : []),
+      'Lay out all quarter blocks on point, as on the map. Turn them so that four small squares meet in the middle of every diamond.',
+      'Sew the quarter blocks into diagonal rows with 8 in long background strips between them. Press toward the background strips.',
+      'Join the diagonal rows with a long background strip between them. Cut or join these strips to the length of the row. Press toward the background strips.',
+      `Trim the top to ${inch(v.W + .5)} × ${inch(v.H + .5)} in. The edges are cut on the bias and stretch easily, so run a line of stitches ⅛ in from the edge all the way around before you quilt.`];
+  } });
+
 // ---------- the collection ----------
 Object.entries({ log: 'log', coins: 'strip', stars: 'star', trip: 'square', rail: 'strip', race: 'strip', ombre: 'square', plus: 'square', trees: 'pic', friend: 'star', chain: 'classic', court: 'log', weave: 'strip', pin: 'tri', geese: 'tri', hearts: 'pic', waves: 'square', check: 'square', bricks: 'strip', spools: 'pic', spiral: 'log' })
   .forEach(([id, kind]) => { DESIGNS.find(d => d.id === id).kind = kind; });

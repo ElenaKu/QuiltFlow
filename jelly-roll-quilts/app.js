@@ -283,7 +283,7 @@ function instructions(d, q) {
   if (x < 0) { w += 2 * x; x = 0; } if (y < 0) { h += 2 * y; y = 0; }
   if (x + w > q.inner[0] || y + h > q.inner[1]) { w = Math.min(w, q.inner[0] - x); h = Math.min(h, q.inner[1] - y); if (!/^One/.test(cap)) cap = 'A part of the quilt, up close'; }
   x += q.off[0]; y += q.off[1];
-  const part = { W: w, H: h, P: q.P.filter(p => p.x < x + w && p.y < y + h && p.x + p.w > x && p.y + p.h > y).map(p => ({ ...p, x: p.x - x, y: p.y - y, p: p.p?.map(([a, b]) => [a - x, b - y]) })) };
+  const part = s.part?.(q) || { W: w, H: h, P: q.P.filter(p => p.x < x + w && p.y < y + h && p.x + p.w > x && p.y + p.h > y).map(p => ({ ...p, x: p.x - x, y: p.y - y, p: p.p?.map(([a, b]) => [a - x, b - y]) })) };
   const bw = Math.min($('blockbox').clientWidth, 420, 420 * w / h);
   drawQuilt($('block'), part, F, bg(), bw, st.scale, dpr(), w > 16 ? .25 : .16); $('block').style.width = bw + 'px';
   $('block').setAttribute('aria-label', cap); $('blockcap').textContent = cap;

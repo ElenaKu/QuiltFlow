@@ -32,8 +32,8 @@ const SEW = {
   spiral: { block: null, sets: 'Order of the strips, from the center outward', cuts: v => [`${pl(v.strips, 'whole strip')}. Trim each log as you sew`], steps: v => [`Sort the strips by color in the order shown. Sew them end to end into one long ribbon. Cut a piece ${v.ny ? `2½ × ${inch(Math.abs(v.ny) + 2.5)} in` : '2½ in square'} off the start for the center.${v.ny ? ` Lay it ${v.ny > 0 ? 'upright' : 'across'}.` : ''}`, 'Sew the ribbon to the top of the center piece. Trim it even with the edge and press away from the center.', 'Turn the block and sew the next piece of ribbon to the right side, then to the bottom, then to the left. That is one round.', `Go on in the same direction for ${pl(v.nx, 'round')} in all. Every round makes the quilt 4 in larger.`, 'Measure through the middle after each round, cut the next pieces to that length and pin them. This keeps the big block flat.'] },
 };
 
-const inch = v => (Math.floor(v) || (v % 1 ? '' : 0)) + (v % 1 ? '½' : '');
-const sizeOf = p => [Math.min(p.w, p.h) + .5, long(p)];
+const inch = v => { const q = Math.round(v * 4), part = ['', '¼', '½', '¾'][q % 4]; return `${q >= 4 || !part ? q >> 2 : ''}${part}`; };
+const sizeOf = p => [Math.min(...p.cut || [p.w, p.h]) + .5, long(p)];
 const cutName = ([w, h, n]) => w === h ? `${pl(n, 'square')} ${inch(w)} in` : `${pl(n, 'piece')} ${inch(w)} × ${inch(h)} in`;
 function groups(P) {   // [short side, long side, count] sorted from long to short
   const m = new Map();

@@ -125,9 +125,10 @@ function bag(strips, n, per, r) {
 const some = (S, n, r) => { if (n > S.length) shortage = true; return shuffle(S, r).slice(0, n); };
 const evenly = (a, n) => { if (n > a.length) shortage = true; return Array.from({ length: n }, (_, i) => a[Math.min(a.length - 1, Math.floor((i + .5) * a.length / n))]); };
 
-// Piece: x,y,w,h in finished inches; f is the fabric index or -1 (background); v means a vertical strip; p holds polygon points
+// Piece: x,y,w,h in finished inches; f is the fabric index or -1 (background); v means a vertical strip; p holds polygon points.
+// Pieces set at 45 degrees also have cut, the finished size [w, h] before the quilt is trimmed, and turn, the corner and direction of the print
 const R = (x, y, w, h, f, v = h > w) => ({ x, y, w, h, f, v });
-const long = p => Math.max(p.w, p.h) + .5;
+const long = p => Math.max(...p.cut || [p.w, p.h]) + .5;
 const byL = (S, F) => [...S].sort((a, b) => F[a].L - F[b].L);
 function tiers(S, F, k, r) {     // k groups from dark to light
   const s = byL(S, F), n = s.length / k; return Array.from({ length: k }, (_, i) => shuffle(s.slice(i * n, (i + 1) * n), r));
@@ -577,9 +578,10 @@ function drawQuilt(cv, q, F, bgHex, cssW, scaleIn, dpr, gap = 0) {
     if (gap) { const a = p.x + p.w / 2, b = p.y + p.h / 2; c.setTransform(1 - gap / p.w, 0, 0, 1 - gap / p.h, a * k * gap / p.w, b * k * gap / p.h); }
     const X = p.x * k, Y = p.y * k, W = p.w * k, H = p.h * k;
     if (p.f < 0) c.fillStyle = bgHex; else {
-      const f = F[p.f], along = (p.v ? H : W) / z, across = (p.v ? W : H) / z;
+      const f = F[p.f], [cw, ch] = p.cut ? [Math.max(...p.cut) * k, Math.min(...p.cut) * k] : p.v ? [H, W] : [W, H], along = cw / z, across = ch / z;
       const ox = p.u * (along < f.w ? f.w - along : f.w), oy = p.t * Math.max(0, f.h - across);
-      pat[p.f].setTransform(p.v ? new DOMMatrix([0, z, -z, 0, X + W + oy * z, Y - ox * z]) : new DOMMatrix([z, 0, 0, z, X - ox * z, Y - oy * z]));
+      if (p.turn) { const [x, y, a] = p.turn; pat[p.f].setTransform(new DOMMatrix([1, 0, 0, 1, x * k, y * k]).rotate(a).scale(z).translate(-ox, -oy)); }
+      else pat[p.f].setTransform(p.v ? new DOMMatrix([0, z, -z, 0, X + W + oy * z, Y - ox * z]) : new DOMMatrix([z, 0, 0, z, X - ox * z, Y - oy * z]));
       c.fillStyle = pat[p.f];
     }
     c.beginPath();

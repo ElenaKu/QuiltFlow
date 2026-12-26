@@ -51,7 +51,7 @@ for (const [kind, count, sizes] of [['jelly', 40, SIZES], ['jelly', 27, FEW], ['
       sewSteps(d.id, q, !!size).steps.concat(JSON.stringify(bgCuts(q))).forEach(s => ok(!/undefined|NaN|null|\[object/.test(s), `text: ${s}`));
     });
     setStock('jelly');
-    assert.ok(built >= { jelly: 151, charm: 60, cake: 100, fat: 120 }[kind], `only ${built} quilts were built`);
+    assert.ok(built >= { jelly: 152, charm: 60, cake: 100, fat: 120 }[kind], `only ${built} quilts were built`);
     console.log(`${kind}: ${built} quilts`);
   });
 }
@@ -96,4 +96,16 @@ test('written steps ask for the pieces that are drawn', () => each(40, [[54, 70]
 test('strip sets are cut the way the diagram shows', () => {
   for (const [id, [width, n]] of Object.entries(SLICES)) assert.ok(width * n <= 41, `${id}: ${width * n} in`);
   each(40, [null], (d, q) => ok(!q.sets || RIBBON.includes(d.id) || SLICES[d.id], 'no slices for the diagram'));
+});
+
+test('blocks on point cover the whole quilt and stay inside it', () => {
+  const size = pts => Math.abs(pts.reduce((s, [x, y], i) => { const [a, b] = pts[(i + 1) % pts.length]; return s + x * b - a * y; }, 0)) / 2;
+  each(40, SIZES, (d, q) => {
+    if (!q.P.some(p => p.cut)) return;
+    const area = q.P.reduce((s, p) => s + size(p.p), 0);
+    ok(Math.abs(area - q.W * q.H) < 1, `pieces cover ${area} of ${q.W * q.H}`);
+    const { whole, edge, show } = q.echo, count = Object.fromEntries(groups(q.P.filter(p => p.f >= 0)).map(([w, h, n]) => [`${w}x${h}`, n]));
+    for (const k of ['2.5x2.5', '2.5x3.25', '2.5x5.25', '2.5x6', '2.5x8']) ok((count[k] || 0) >= whole && (count[k] || 0) <= whole + edge, `${k}: ${count[k]} pieces for ${whole} whole and ${edge} edge blocks`);
+    ok(Object.keys(count).length === 5 && show.length, 'a cut that the steps do not name');
+  });
 });

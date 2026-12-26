@@ -38,12 +38,12 @@ function drawMap(cv, q, D, F, bgHex, cssW, scale, numbers, dpr) {
   for (const p of q.P) {
     const x = X + (p.x + .5) * k, y = Y + (p.y + .5) * k, w = p.w * k, h = p.h * k;
     if (!p.plain && (p.f >= 0 || p.w * p.h > 1)) { c.beginPath(); if (p.p) { p.p.forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](X + (a + .5) * k, Y + (b + .5) * k)); c.closePath(); } else c.rect(x, y, w, h); c.stroke(); }
-    if (p.f < 0) continue;
+    if (p.f < 0 || p.cut && w * h < 2 * k * k) continue;
     let cx = x + w / 2, cy = y + h / 2; if (p.p) { cx = X + (p.p.reduce((s, a) => s + a[0], 0) / p.p.length + .5) * k; cy = Y + (p.p.reduce((s, a) => s + a[1], 0) / p.p.length + .5) * k; }
     write(numbers[p.f], cx, cy, Math.min(k * (p.p && p.w < 3 ? .72 : 1.05), 15 * dpr));
   }
   const cells = !D.unit || (D.unit[0] < 5 && D.unit[1] < 5), unit = D.unit ? cells ? [2, 2] : D.unit : [q.W, q.H], base = D.base || [0, 0]; c.fillStyle = '#444';
-  for (const i of D.id === 'race' ? [1] : D.unit ? [0, 1] : []) for (let n = 0; n < Math.round((q.inner[i] - base[i]) / unit[i]); n++) {
+  for (const i of D.onpoint ? [] : D.id === 'race' ? [1] : D.unit ? [0, 1] : []) for (let n = 0; n < Math.round((q.inner[i] - base[i]) / unit[i]); n++) {
     const at = (q.off[i] + base[i] / 2 + (n + .5) * unit[i] + .5) * k, size = Math.min(k * 1.1, 14 * dpr);
     i ? write(n + 1, X / 2, Y + at, size) : write(n + 1, X + at, Y / 2, size);
   }

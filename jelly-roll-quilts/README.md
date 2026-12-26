@@ -1,6 +1,6 @@
 # QuiltFlow: jelly roll quilt previews
 
-Upload a photo of the fabrics in a Jelly Roll, Charm Pack, Layer Cake or Fat Quarter bundle. The site finds each fabric, draws the quilts that can be made from them (151 for a Jelly Roll) and suggests which one looks best. Click a fabric to leave it out. Set a finished size, such as a table runner, and every pattern, cutting list and yardage adapts to it.
+Upload a photo of the fabrics in a Jelly Roll, Charm Pack, Layer Cake or Fat Quarter bundle. The site finds each fabric, draws the quilts that can be made from them (152 for a Jelly Roll) and suggests which one looks best. Click a fabric to leave it out. Set a finished size, such as a table runner, and every pattern, cutting list and yardage adapts to it.
 
 Site: https://elenaku.github.io/QuiltFlow/ (updates after every push to `main`, once the tests pass)
 
@@ -18,7 +18,7 @@ Open `index.html` in a browser, or run `npx serve .`
 
 - `index.html`: page and styles
 - `engine.js`: fabric detection, quilt layouts (`DESIGNS`), rating (`rate`) and drawing
-- `families.js`: most of the collection, drawn with characters or placed by a formula, with instructions made from the drawing
+- `families.js`: most of the collection, drawn with characters or placed by a formula, with instructions made from the drawing. `echo` is the example of blocks set on point
 - `sew.js`: sewing instructions (`SEW`), cutting lists and yardage
 - `guide.js`: cutting diagrams, the numbered map of the quilt and the small pictures for the steps
 - `ideas.js`: quilted look, picture to share, favorites kept in the browser
